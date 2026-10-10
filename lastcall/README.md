@@ -9,9 +9,10 @@ Students can buy a selected quantity through Stripe test-mode Checkout, then
 show their collection code at the café. Consumer and employee views have separate
 navigation; the unused subscription placeholder has been removed.
 
-The marketplace uses the supplied Café Rescue design: a responsive photo-card
-layout, forest-green accents, category filters, offer details, and floating
-navigation. Prices, quantities, and availability come from the listings API.
+The LastCall interface uses spacious layouts, system typography, neutral surfaces,
+blue primary actions, and restrained green sustainability accents. Shared styles
+cover the marketplace, checkout, orders, dashboard, photo review, and Pi inbox.
+Prices, quantities, and availability come from the listings API.
 
 ## Requirements
 
@@ -118,7 +119,8 @@ Published photo listings display the uploaded photo; older listings without
 photos show a placeholder. Source
 prompts and filenames are in [the image notes](frontend/public/images/README.md).
 
-The header uses the reference's Café Rescue branding and UCD campus location.
+The header uses LastCall branding and the UCD campus location. Navigation appears
+in the header on desktop and in a fixed bottom bar on phones.
 The consumer app starts at `/` and shows only **Offers**, **My Orders**, and
 **Guide**. Its header profile opens My Orders; it has no staff navigation links.
 The employee app starts at `/staff` and shows only **Dashboard**, **Scan**, and

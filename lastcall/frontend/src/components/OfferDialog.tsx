@@ -63,7 +63,7 @@ export default function OfferDialog({ listing, onClose }: { listing: Listing; on
         <div className="dialog-collection"><Icon name="pin" /><div><strong>{listing.cafe_name}</strong><span>{listing.collection_location}</span><span>{listing.quantity_available} available · Collection only</span></div></div>
         <p className="dialog-note">
           {isDemoListing(listing)
-            ? 'This is a sample offer for the Café Rescue prototype.'
+            ? 'This is a sample offer for the LastCall prototype.'
             : 'Pay online, then show your collection code to café staff. Your orders stay private in this browser.'}
         </p>
         <form className="order-form" onSubmit={buy}>

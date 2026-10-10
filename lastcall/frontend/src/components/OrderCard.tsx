@@ -12,7 +12,7 @@ export function euros(cents: number): string {
 export default function OrderCard({ order }: { order: Order }) {
   const paid = order.status === 'ready_for_collection' || order.status === 'collected'
   return <div className="order-details">
-    <div className="order-heading"><h2>{order.product_name}</h2><span className="activity-tag">{orderStatus[order.status]}</span></div>
+    <div className="order-heading"><h2>{order.product_name}</h2><span className={`activity-tag order-status-${order.status}`}>{orderStatus[order.status]}</span></div>
     <p className="order-number">Order #{order.id}</p>
     <p>{order.quantity} {order.quantity === 1 ? 'item' : 'items'} · {paid ? 'Total paid' : 'Total'} <strong>{euros(order.total_price_cents)}</strong></p>
     <p><strong>{order.cafe_name}</strong><br />{order.collection_location}</p>

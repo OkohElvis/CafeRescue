@@ -68,16 +68,17 @@ export default function DashboardPage() {
   return (
     <div className="staff-dashboard">
       <section className="shift-hero" aria-labelledby="dashboard-title">
-        <Icon name="leaf" className="hero-leaf" />
-        <div className="shift-topline"><span className="shift-badge"><span className="status-dot" /> SHIFT RESCUE PROTOCOL</span><span>Snap. Save. Savour.</span></div>
-        <h1 id="dashboard-title">{greeting}, team</h1>
-        <p>A little less waste starts here.<br />UCD Belfield · Campus Hub</p>
-        <Link to="/staff/capture" className="scan-cta"><span className="scan-cta-icon"><Icon name="camera" /></span><span><strong>Capture today’s leftovers</strong><small>Take a photo, review & publish</small></span><span className="scan-cta-arrow">Add <Icon name="arrow" /></span></Link>
-        <div className="capture-ready"><span className="status-dot" /> Phone camera or photo library <span>· Staff reviewed</span></div>
-        <Link to="/staff/capture/pi" className="pi-dashboard-link"><Icon name="image" /> Receive from Raspberry Pi <Icon name="arrow" /></Link>
+        <div className="shift-copy">
+          <div className="shift-topline"><span className="shift-badge"><span className="status-dot" /> YOUR CAFÉ. A LITTLE LESS WASTE.</span></div>
+          <h1 id="dashboard-title">{greeting}, team</h1>
+          <p>Everything you need to give good food<br />a second chance.</p>
+        </div>
+        <div className="shift-actions">
+          <Link to="/staff/capture" className="scan-cta"><span className="scan-cta-icon"><Icon name="camera" /></span><span><strong>Capture today’s leftovers</strong><small>Take a photo, review & publish</small></span><span className="scan-cta-arrow">Add <Icon name="arrow" /></span></Link>
+          <div className="capture-ready"><span className="status-dot" /> Phone camera or photo library <span>· Staff reviewed</span></div>
+          <Link to="/staff/capture/pi" className="pi-dashboard-link"><Icon name="image" /> Receive from Raspberry Pi <Icon name="arrow" /></Link>
+        </div>
       </section>
-
-      <div className="workspace-banner"><span className="workspace-seal"><Icon name="check" /></span><div><strong>Your café workspace</strong><span>One café. Every good bite counts.</span></div><span className="workspace-role">Staff</span></div>
 
       <section aria-labelledby="stream-title">
         <div className="dashboard-section-heading"><h2 id="stream-title">Today’s rescue stream</h2><button type="button" className="refresh-dashboard" onClick={() => setAttempt((value) => value + 1)} disabled={refreshing}><Icon name="refresh" />{refreshing ? 'Syncing…' : 'Refresh'}</button></div>

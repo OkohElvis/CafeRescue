@@ -73,9 +73,13 @@ export default function MarketplacePage() {
 
       <section className="marketplace-intro" aria-labelledby="marketplace-title">
         <div className="intro-copy">
-          <span className="eyebrow"><Icon name="leaf" /> Snap. Save. Savour.</span>
-          <h1 id="marketplace-title">Good food deserves a<br className="mobile-heading-break" /> second chance.</h1>
+          <span className="eyebrow"><Icon name="leaf" /> A little less waste. A lot to love.</span>
+          <h1 id="marketplace-title">Good food.<br /><span>A second chance.</span></h1>
           <p>Save delicious campus surplus at feel-good prices. Buy online, collect at the café, and make a little difference.</p>
+          <div className="intro-actions">
+            <a href="#available-offers" className="primary-button">Explore offers <Icon name="arrow" /></a>
+            <a href="#how-it-works" className="section-link">How it works <Icon name="arrow" /></a>
+          </div>
         </div>
         <div className="impact-card">
           <span className="impact-icon"><Icon name="leaf" /></span>
@@ -83,11 +87,11 @@ export default function MarketplacePage() {
             <strong>{state.status === 'success' && portions > 0 ? `${portions} portions, a second chance` : 'A little rescue. A big difference.'}</strong>
             <span>{state.status === 'success' ? `${available.length} campus ${available.length === 1 ? 'offer' : 'offers'} · Good food, less waste` : 'Your campus. A little less waste.'}</span>
           </div>
-          <span className="impact-tag">CAMPUS<br />GOODNESS</span>
         </div>
       </section>
 
-      <section className="offers-section" aria-label="Available café offers">
+      <section id="available-offers" className="offers-section" aria-label="Available café offers">
+        <div className="offers-heading"><h2>Fresh finds.</h2><p>Small prices. Good choices.</p></div>
         <div className="category-filters" role="group" aria-label="Filter food offers">
           {filters.map(({ id, label }) => (
             <button
