@@ -86,6 +86,28 @@ class PhotoUploadResponse(BaseModel):
     photo: PhotoResponse
 
 
+class PiUploadResponse(PhotoUploadResponse):
+    duplicate: bool
+
+
+class PiInboxPhoto(BaseModel):
+    photo: PhotoResponse
+    received_at: AwareDatetime
+    status: Literal["queued", "processing", "ready", "no_food"]
+    detected_products: int | None
+
+
+class PiInboxResponse(BaseModel):
+    photos: list[PiInboxPhoto]
+    total: int
+    device_configured: bool
+
+
+class PiDismissResponse(BaseModel):
+    photo_id: str
+    dismissed: Literal[True] = True
+
+
 class FoodDetection(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 

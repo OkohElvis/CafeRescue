@@ -26,7 +26,7 @@ export default function Layout({ audience }: { audience: Audience }) {
   const path = location.pathname.replace(/\/+$/, '') || '/'
   const activeLink = links.find(({ to }) => to.includes('#')
     ? `${path}${location.hash}` === to
-    : !(marketplace && location.hash) && (path === to || (to === '/orders' && path.startsWith('/orders/'))))
+    : !(marketplace && location.hash) && (path === to || (to === '/orders' && path.startsWith('/orders/')) || (to === '/staff/capture' && path.startsWith('/staff/capture/'))))
   const pageName = activeLink?.label || (staff ? 'Staff' : 'Offers')
 
   useEffect(() => {

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from time import time
 
-from sqlalchemy import CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -44,8 +44,27 @@ class Photo(Base):
     )
 
 
+class PiUpload(Base):
+    __tablename__ = "pi_uploads"
+
+    photo_id: Mapped[str] = mapped_column(ForeignKey("photos.id"), primary_key=True)
+    upload_id: Mapped[str] = mapped_column(String(36), unique=True)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    dismissed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class PhotoClassification(Base):
     __tablename__ = "photo_classifications"
+
+    photo_id: Mapped[str] = mapped_column(ForeignKey("photos.id"), primary_key=True)
+    token: Mapped[str] = mapped_column(String(36))
+    started_at: Mapped[float] = mapped_column(Float, default=time)
+    model: Mapped[str] = mapped_column(String(200))
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PhotoPriceResearch(Base):
+    __tablename__ = "photo_price_research"
 
     photo_id: Mapped[str] = mapped_column(ForeignKey("photos.id"), primary_key=True)
     token: Mapped[str] = mapped_column(String(36))

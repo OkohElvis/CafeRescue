@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router'
 const output = resolve('.verification/staff-checks')
 mkdirSync(output, { recursive: true })
 writeFileSync(`${output}/package.json`, '{"type":"commonjs"}')
-for (const file of ['components/Icon.tsx', 'components/OrderCard.tsx', 'components/StaffOrders.tsx', 'components/StaffGate.tsx', 'pages/OrdersPage.tsx', 'pages/OrderPage.tsx', 'components/PublishReview.tsx', 'components/StockRow.tsx', 'components/ListingCard.tsx', 'components/OfferDialog.tsx', 'components/Layout.tsx', 'pages/DashboardPage.tsx', 'pages/CapturePage.tsx', 'services/api.ts', 'utils/listings.ts', 'utils/checkout.ts']) {
+for (const file of ['services/piBatch.ts', 'pages/PiUploadsPage.tsx', 'components/Icon.tsx', 'components/OrderCard.tsx', 'components/StaffOrders.tsx', 'components/StaffGate.tsx', 'pages/OrdersPage.tsx', 'pages/OrderPage.tsx', 'components/PublishReview.tsx', 'components/StockRow.tsx', 'components/ListingCard.tsx', 'components/OfferDialog.tsx', 'components/Layout.tsx', 'pages/DashboardPage.tsx', 'pages/CapturePage.tsx', 'services/api.ts', 'utils/listings.ts', 'utils/checkout.ts']) {
   const target = `${output}/${file.replace(/\.tsx?$/, '.js')}`
   mkdirSync(dirname(target), { recursive: true })
   const code = ts.transpileModule(readFileSync(`src/${file}`, 'utf8'), { compilerOptions: {
@@ -22,7 +22,7 @@ for (const file of ['components/Icon.tsx', 'components/OrderCard.tsx', 'componen
 }
 const require = createRequire(import.meta.url)
 const { api } = require(`${output}/services/api.js`)
-const { default: PublishReview, priceInCents, ReviewItems, detectionDrafts, confirmedItems, emptyItem } = require(`${output}/components/PublishReview.js`)
+const { default: PublishReview, priceInCents, ReviewItems, detectionDrafts, confirmedItems, emptyItem, applyPriceSuggestions, editDraft } = require(`${output}/components/PublishReview.js`)
 const ListingCard = require(`${output}/components/ListingCard.js`).default
 const OfferDialog = require(`${output}/components/OfferDialog.js`).default
 const DashboardPage = require(`${output}/pages/DashboardPage.js`).default
@@ -212,4 +212,121 @@ globalThis.fetch = async url => url.endsWith('/session')
 await assert.rejects(api.createCheckout('food-id', 5, 'stable-request-id'), /not enough stock/)
 checks++
 
-console.log(`${checks} staff/payment workflow checks passed (mocked HTTP and React server rendering; no browser interaction).`)
+// Pi batch processing uses the existing classifier, isolates per-image errors,
+// and never uploads photos again or publishes unreviewed predictions.
+const { processPiBatch } = require(`${output}/services/piBatch.js`)
+const PiUploadsPage = require(`${output}/pages/PiUploadsPage.js`).default
+assert.ok(capture.includes('Receive from Raspberry Pi') && capture.includes('href="/staff/capture/pi"'))
+assert.ok(dashboard.includes('href="/staff/capture/pi"'))
+const inboxMarkup = render(React.createElement(PiUploadsPage))
+assert.ok(inboxMarkup.includes('Pi uploads') && inboxMarkup.includes('Loading Pi photos'))
+const manualReview = render(React.createElement(PublishReview, { photo: { id: 'pi-id' }, manual: true, onBusyChange() {}, onReset() {} }))
+assert.ok(manualReview.includes('Food name') && !manualReview.includes('Checking the entire photo'))
+checks++
+
+const piRequests = []
+let active = 0
+globalThis.fetch = async (url, options) => {
+  piRequests.push({ url, options })
+  assert.equal(++active, 1, 'Pi images must be classified sequentially')
+  await new Promise(resolve => setTimeout(resolve, 5))
+  active--
+  if (url.includes('/failed/')) return new Response(JSON.stringify({ detail: 'OpenRouter unavailable' }), { status: 502 })
+  return new Response(JSON.stringify({ items: url.includes('/empty/') ? [] : [detect('Croissant', 5)] }))
+}
+const outcomes = []
+await processPiBatch(['first', 'failed', 'empty', 'first'], result => outcomes.push(result), () => false)
+assert.deepEqual(outcomes.map(outcome => outcome.photoId), ['first', 'failed', 'empty'])
+assert.equal(outcomes[0].result.items[0].quantity_estimate, 5)
+assert.equal(outcomes[1].error, 'OpenRouter unavailable')
+assert.deepEqual(outcomes[2].result.items, [])
+assert.deepEqual(piRequests.map(request => request.url), ['first', 'failed', 'empty'].map(id => `http://cafe.test/api/photos/${id}/classify`))
+assert.ok(piRequests.every(({ options }) => options.method === 'POST' && !options.body && options.credentials === 'include'))
+checks++
+
+piRequests.length = 0
+let stopBatch = false
+await processPiBatch(['stop-first', 'never-start'], () => { stopBatch = true }, () => stopBatch)
+assert.equal(piRequests.length, 1)
+assert.ok(piRequests[0].url.includes('/stop-first/'))
+await processPiBatch(['also-never-start'], () => assert.fail('Stopped batch produced a result'), () => true)
+assert.equal(piRequests.length, 1)
+checks++
+
+piRequests.length = 0
+await api.getPiInbox()
+await api.dismissPiPhoto('photo-id')
+assert.deepEqual(piRequests.map(request => request.url), ['http://cafe.test/api/pi/photos', 'http://cafe.test/api/pi/photos/photo-id/dismiss'])
+assert.equal(piRequests[1].options.method, 'POST')
+assert.ok(piRequests.every(({ options }) => !options.headers.has('Authorization')), 'The device token must never be used by the frontend')
+checks++
+
+// Source-backed Dublin averages fill each original detection independently.
+const research = {
+  photo_id: 'photo-id', currency: 'eur', location: 'Dublin', researched_at: '2026-10-10T10:00:00Z',
+  items: products.map((product, item_index) => ({ item_index, name: product.name,
+    average_price_cents: item_index === 1 ? null : item_index === 0 ? 650 : 376,
+    note: item_index === 1 ? 'Not enough comparable Dublin menu prices were found. Enter a price manually.' : 'Sample average from 2 Dublin café menus.',
+    samples: item_index === 1 ? [] : [{ cafe_name: 'Demo Café', product_name: product.name, price_cents: 350, url: 'https://demo.example.ie/menu', evidence_quote: `${product.name} €3.50` }],
+  })),
+}
+const pricedDrafts = applyPriceSuggestions(detectionDrafts(products), research)
+assert.deepEqual(pricedDrafts.map(item => item.price), ['6.50', '', '3.76'])
+assert.equal(pricedDrafts[0].researchedPrice.samples[0].url, 'https://demo.example.ie/menu')
+const priceMarkup = render(React.createElement(ReviewItems, { items: pricedDrafts, update() {}, remove() {} }))
+assert.ok(priceMarkup.includes('Dublin sample average: €6.50 per item'))
+assert.ok(priceMarkup.includes('href="https://demo.example.ie/menu"') && priceMarkup.includes('Menu sources'))
+assert.ok(priceMarkup.includes('Enter a price manually') && priceMarkup.includes('Researched'))
+assert.throws(() => confirmedItems(pricedDrafts), /euro price/)
+checks++
+
+// Late responses respect edits, deliberate clearing, removed detections, and
+// newly added products. A name/category/description correction invalidates
+// research for the original identity, while quantity corrections retain it.
+const inProgressEdits = detectionDrafts(products).filter(item => item.key !== 1)
+inProgressEdits[0] = editDraft(inProgressEdits[0], 'price', '2.50')
+inProgressEdits[1] = editDraft(inProgressEdits[1], 'quantity', '8')
+inProgressEdits.push({ ...emptyItem(3), name: 'Missed salad' })
+const latePrices = applyPriceSuggestions(inProgressEdits, research)
+assert.deepEqual(latePrices.map(item => item.price), ['2.50', '3.76', ''])
+assert.equal(latePrices[1].quantity, '8')
+assert.equal(latePrices.length, 3)
+const cleared = editDraft(pricedDrafts[0], 'price', '')
+assert.equal(applyPriceSuggestions([cleared], research)[0].price, '')
+for (const field of ['name', 'description', 'category']) {
+  const changed = editDraft(pricedDrafts[0], field, 'Corrected product detail')
+  assert.equal(changed.price, '')
+  assert.equal(changed.researchedPrice, undefined)
+  assert.equal(applyPriceSuggestions([changed], research)[0].price, '')
+}
+const staffPriced = editDraft(pricedDrafts[0], 'price', '1.75')
+assert.equal(editDraft(staffPriced, 'name', 'Staff correction').price, '1.75')
+const toPublish = confirmedItems([staffPriced])[0]
+assert.equal(toPublish.price_cents, 175)
+assert.deepEqual(Object.keys(toPublish).sort(), ['category', 'currency', 'description', 'name', 'price_cents', 'quantity_available'])
+checks++
+
+let resolvePrices
+let researchCalls = 0
+globalThis.fetch = (url, options) => {
+  researchCalls++
+  assert.equal(url, 'http://cafe.test/api/photos/researched-photo/prices')
+  assert.equal(options.method, 'POST')
+  assert.equal(options.body, undefined)
+  assert.equal(options.credentials, 'include')
+  return new Promise(resolve => { resolvePrices = resolve })
+}
+const firstPrices = api.researchPrices('researched-photo')
+const secondPrices = api.researchPrices('researched-photo')
+assert.equal(firstPrices, secondPrices)
+resolvePrices(new Response(JSON.stringify(research)))
+assert.deepEqual(await firstPrices, research)
+assert.deepEqual(await secondPrices, research)
+assert.equal(researchCalls, 1)
+globalThis.fetch = async () => new Response(JSON.stringify({ detail: 'Research is unavailable. Enter prices manually.' }), { status: 503 })
+await assert.rejects(api.researchPrices('retry-prices'), /Enter prices manually/)
+globalThis.fetch = async () => new Response(JSON.stringify(research))
+assert.deepEqual(await api.researchPrices('retry-prices'), research)
+checks++
+
+console.log(`${checks} staff/payment/Pi/pricing workflow checks passed (mocked HTTP and React server rendering; no browser interaction).`)

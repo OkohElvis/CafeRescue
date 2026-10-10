@@ -74,6 +74,7 @@ export default function DashboardPage() {
         <p>A little less waste starts here.<br />UCD Belfield · Campus Hub</p>
         <Link to="/staff/capture" className="scan-cta"><span className="scan-cta-icon"><Icon name="camera" /></span><span><strong>Capture today’s leftovers</strong><small>Take a photo, review & publish</small></span><span className="scan-cta-arrow">Add <Icon name="arrow" /></span></Link>
         <div className="capture-ready"><span className="status-dot" /> Phone camera or photo library <span>· Staff reviewed</span></div>
+        <Link to="/staff/capture/pi" className="pi-dashboard-link"><Icon name="image" /> Receive from Raspberry Pi <Icon name="arrow" /></Link>
       </section>
 
       <div className="workspace-banner"><span className="workspace-seal"><Icon name="check" /></span><div><strong>Your café workspace</strong><span>One café. Every good bite counts.</span></div><span className="workspace-role">Staff</span></div>

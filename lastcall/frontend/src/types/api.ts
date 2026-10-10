@@ -63,6 +63,43 @@ export interface ClassificationResult {
   items: FoodDetection[]
 }
 
+export interface MenuPrice {
+  cafe_name: string
+  product_name: string
+  price_cents: number
+  url: string
+  evidence_quote: string
+}
+
+export interface ItemPriceSuggestion {
+  item_index: number
+  name: string
+  average_price_cents: number | null
+  samples: MenuPrice[]
+  note: string
+}
+
+export interface PriceSuggestions {
+  photo_id: string
+  currency: 'eur'
+  location: 'Dublin'
+  researched_at: string
+  items: ItemPriceSuggestion[]
+}
+
+export interface PiInboxPhoto {
+  photo: Photo
+  received_at: string
+  status: 'queued' | 'processing' | 'ready' | 'no_food'
+  detected_products: number | null
+}
+
+export interface PiInboxResponse {
+  photos: PiInboxPhoto[]
+  total: number
+  device_configured: boolean
+}
+
 export interface BrowserSession {
   staff: boolean
   cafe_name: string

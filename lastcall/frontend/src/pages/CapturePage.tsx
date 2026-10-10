@@ -114,6 +114,7 @@ export default function CapturePage() {
         <div className="capture-actions">
           <button type="button" className="primary-button" onClick={() => cameraRef.current?.click()} disabled={busy}><Icon name="camera" />{selected ? 'Retake photo' : 'Take a photo'}</button>
           <button type="button" className="secondary-button" onClick={() => inputRef.current?.click()} disabled={busy}><Icon name="image" />{selected ? 'Replace photo' : 'Choose from library'}</button>
+          {!selected && <Link to="/staff/capture/pi" className="secondary-button"><Icon name="image" /> Receive from Raspberry Pi</Link>}
           {selected && <button type="button" className="subtle-button" onClick={clearSelection} disabled={busy}>Clear selection</button>}
         </div>
         {!selected && <p className="capture-device-note">On supported phones, “Take a photo” opens the rear camera. On a computer, choose a saved photo.</p>}

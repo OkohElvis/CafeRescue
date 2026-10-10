@@ -1,4 +1,4 @@
-import type { BrowserSession, CheckoutResponse, ClassificationResult, HealthResponse, ListingsResponse, Order, OrdersResponse, PhotoUploadResponse, PublishListingsRequest, SingleListingResponse } from '../types/api'
+import type { BrowserSession, CheckoutResponse, ClassificationResult, HealthResponse, ListingsResponse, Order, OrdersResponse, PhotoUploadResponse, PiInboxResponse, PriceSuggestions, PublishListingsRequest, SingleListingResponse } from '../types/api'
 
 const API_URL = (
   import.meta.env.VITE_API_URL?.trim() || 'http://localhost:8000/api'
@@ -33,6 +33,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 // Share in-flight requests across mounts (including React StrictMode). Completed
 // classifications are cached by the backend, rather than retained indefinitely here.
 const classifications = new Map<string, Promise<ClassificationResult>>()
+const priceResearch = new Map<string, Promise<PriceSuggestions>>()
 
 // Coalesce initial session creation so concurrent components share one owner.
 let sessionRequest: Promise<BrowserSession> | null = null
@@ -66,6 +67,24 @@ function classifyPhoto(id: string): Promise<ClassificationResult> {
   return pending
 }
 
+function researchPrices(id: string): Promise<PriceSuggestions> {
+  const existing = priceResearch.get(id)
+  if (existing) return existing
+  const controller = new AbortController()
+  const timeout = globalThis.setTimeout(() => controller.abort(), 75_000)
+  const pending = request<PriceSuggestions>(`/photos/${encodeURIComponent(id)}/prices`, {
+    method: 'POST', signal: controller.signal,
+  }).catch((cause: unknown) => {
+    if (controller.signal.aborted) throw new Error('Dublin price research timed out. Enter prices manually or retry.')
+    throw cause
+  }).finally(() => {
+    globalThis.clearTimeout(timeout)
+    priceResearch.delete(id)
+  })
+  priceResearch.set(id, pending)
+  return pending
+}
+
 export const api = {
   getSession,
   staffLogin: (accessCode: string) => privateRequest<BrowserSession>('/staff/login', json({ access_code: accessCode })),
@@ -78,6 +97,9 @@ export const api = {
   getStaffOrders: (signal?: AbortSignal) => privateRequest<OrdersResponse>('/staff/orders', { signal }),
   collectOrder: (id: string, code: string) => privateRequest<Order>(`/orders/${encodeURIComponent(id)}/collect`, json({ collection_code: code })),
   classifyPhoto,
+  researchPrices,
+  getPiInbox: (signal?: AbortSignal) => request<PiInboxResponse>('/pi/photos', { signal }),
+  dismissPiPhoto: (id: string) => request<{ photo_id: string; dismissed: true }>(`/pi/photos/${encodeURIComponent(id)}/dismiss`, { method: 'POST' }),
   getHealth: (signal?: AbortSignal) => request<HealthResponse>('/health', { signal }),
   getListings: (signal?: AbortSignal) =>
     request<ListingsResponse>('/listings', { signal }),

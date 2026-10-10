@@ -77,6 +77,9 @@ elsewhere. The database and tables are created during application startup.
 Startup also adds `listings.photo_id`, `listings.category`, and `listings.cafe_id`
 to older databases, preserving existing rows. It creates classification-cache,
 publication, order, browser-session, and rate-limit tables. No database reset is needed.
+Pi uploads add a `pi_uploads` receipt table automatically on startup, reusing the
+existing `photos`, classification-cache and publication tables.
+Price research adds a `photo_price_research` cache table on startup.
 
 An empty database is seeded with three clearly labelled demo listings:
 
@@ -132,7 +135,7 @@ and historical impact figures await the data needed to support them.
 
 Set `CAFE_STAFF_ACCESS_CODE` in `backend/.env` to a private code of at least 12
 characters. Open `/staff` and enter that code for the supplied staff design.
-Staff access lasts eight hours and includes `/staff/capture` and `/staff/collections`. Upload, classification,
+Staff access lasts eight hours and includes `/staff/capture`, `/staff/capture/pi` and `/staff/collections`. Browser upload, classification,
 publishing, stock edits, and collection APIs require this staff session. The summary shows live offers,
 available portions, offers listed today (Dublin time), and sold-out offers.
 Counts include the clearly labelled demo listings. The dashboard refreshes every
@@ -152,7 +155,8 @@ Choose **Capture today’s leftovers**, then:
 1. Take a photo on a supported phone or choose one from the photo library.
 2. Check the preview and select **Upload & review**.
 3. Wait for AI suggestions, then check every food name, category, quantity and
-   description. Enter a separate euro price for each product. Remove incorrect
+   description. Dublin menu research fills supported per-item prices automatically;
+   review those prices and adjust them for surplus sales. Enter missing prices manually. Remove incorrect
    detections and add any missed food types (up to 100 rows). Unknown quantities
    remain blank until staff enter the actual count.
 4. Select **Publish offers**. All items are saved together with the same photo
@@ -161,6 +165,89 @@ Choose **Capture today’s leftovers**, then:
 Staff can switch to manual entry while AI is working, or use it after an error.
 Nothing is published automatically. Raspberry Pi telemetry, sales totals,
 and measured environmental impact remain future work.
+
+## Raspberry Pi uploads and batch processing
+
+Choose **Receive from Raspberry Pi** on the staff dashboard or capture page.
+The inbox at `/staff/capture/pi` refreshes every 10 seconds and shows uploaded
+photos waiting for review. Consumer navigation has no Pi controls.
+
+1. Generate a private device token on the backend machine:
+
+   ```sh
+   python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+   ```
+
+2. Set `PI_UPLOAD_TOKEN=<generated-token>` in `backend/.env` and restart Uvicorn.
+   Keep this token on the backend and Pi only; never in a `VITE_` variable.
+   Tokens shorter than 24 characters disable device uploads. The token permits
+   uploads only; reviewing, classifying and publishing require the staff session.
+3. Start the backend on the LAN with
+   `python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`.
+   Put the Pi on the same trusted network and use the computer's LAN IP in the
+   API URL. Use HTTPS when serving beyond a trusted local demo network.
+4. Copy `scripts/upload_pi.py` to the Pi (or use the repository there). In its
+   terminal, set the same token and upload one or several saved camera images:
+
+   ```sh
+   export PI_UPLOAD_TOKEN='paste-the-same-private-token-here'
+   export LASTCALL_API_URL='http://<computer-ip>:8000/api'
+   python3 scripts/upload_pi.py /path/to/food.jpg
+   # Multiple images, processed independently; no extra Python packages needed:
+   python3 scripts/upload_pi.py /path/to/captures/*.jpg
+   ```
+
+   Run this after the Pi camera has saved its image. The script does not install
+   camera drivers or take the photograph itself. Re-running it with the same
+   paths and contents safely reuses each upload ID, including after a timeout.
+5. Open **Pi uploads** in the employee app and select **Process queued photos**.
+   Keep the page open. Each photo uses the existing multi-item OpenRouter service
+   in its own request, sequentially, with progress and independent errors. Stop
+   after the current photo if needed. Uploads received during a batch appear on
+   the next refresh and can be processed in the next batch.
+6. Choose **Review & publish** on each completed photo. Dublin price research
+   starts automatically for its classified items. Review prices, correct
+   quantities and detections, then publish that photo's items together. Empty
+   results can be entered manually or dismissed. Failed photos can be retried
+   with the batch button or opened with **Add food manually**, which skips AI.
+
+Completed classifications are cached in SQLite and reused when opening review
+or returning after a page reload. An interrupted in-flight server claim becomes
+retryable after five minutes. Leaving the page stops starting further photos;
+the current server request can finish and cache its result. There is no worker
+or automatic publication. The inbox shows the oldest 100 outstanding photos;
+publishing or dismissing them reveals any additional images. Dismissal hides the
+receipt without deleting the saved image. **Do not publish repeated views of the
+same physical stock**: each photo is reviewed separately and counts are not
+combined or deduplicated across captures.
+
+The Pi endpoint is `POST /api/pi/photos`, with these fields:
+
+- Header: `Authorization: Bearer <PI_UPLOAD_TOKEN>`.
+- Multipart `file`: JPEG, PNG or WebP, at most 10 MiB and 50 megapixels.
+- Multipart `upload_id`: a UUID identifying this capture. Reuse it on retries;
+  generate a new one for a different capture.
+
+Example for an existing camera uploader:
+
+```sh
+UPLOAD_ID=$(python3 -c 'import uuid; print(uuid.uuid4())')
+curl --fail-with-body \
+  -H "Authorization: Bearer $PI_UPLOAD_TOKEN" \
+  -F "upload_id=$UPLOAD_ID" -F 'file=@/path/to/food.jpg' \
+  "$LASTCALL_API_URL/pi/photos"
+```
+
+HTTP 201 returns `{ "photo": { ... }, "duplicate": false }`. Retrying the same
+ID and contents returns HTTP 200, the original photo, and `duplicate: true`.
+Different contents with the same ID return 409. Concurrent duplicate uploads
+produce one photo and one receipt, with file cleanup if the transaction fails.
+The upload never calls OpenRouter or creates listings.
+
+Staff endpoints are `GET /api/pi/photos` (inbox and device-configuration status)
+and `POST /api/pi/photos/{photo_id}/dismiss`. Batch processing reuses
+`POST /api/photos/{photo_id}/classify`; publishing reuses `POST /api/listings`.
+No device token is sent to the frontend. Existing browser capture is unchanged.
 
 For a phone on the same trusted Wi-Fi network, replace `<computer-ip>` below with
 the computer's LAN address:
@@ -196,7 +283,7 @@ and the existing manual publishing flow remains usable.
 After an existing upload, the review form calls
 `POST /api/photos/{photo_id}/classify` with no file body. The backend reads the
 stored image, revalidates the upload's type/size/pixel limits, and sends one
-base64 image to OpenRouter. Phone and future Pi uploads use the same photo ID
+base64 image to OpenRouter. Phone and Pi uploads use the same photo ID
 pipeline. The model is instructed to inspect the full image, group identical
 products, preserve distinct products, avoid guessed ingredients and safety
 claims, and return `null` for quantities it cannot reliably count.
@@ -216,8 +303,9 @@ The validated response is:
 
 No food returns `{ "items": [] }`. All four fields are required on each detected
 product; unknown quantities are explicit `null`. Incomplete, malformed, extra-field,
-out-of-range, or truncated responses are rejected in full. Prices are always
-entered by staff. The backend never creates listings from this response.
+out-of-range, or truncated responses are rejected in full. Prices are researched
+separately, remain editable, and require staff confirmation. The backend never
+creates listings from either AI response.
 
 Successful results, including empty results, are cached in SQLite per photo and
 survive restarts. Reopening or repeating classification reuses that result;
@@ -245,6 +333,56 @@ curl --fail-with-body -b /tmp/lastcall-staff.cookies -X POST http://localhost:80
 This makes a paid request only when no cached result exists. Check the predictions
 against the actual photo before publishing; automated mocks verify the workflow,
 not a model's visual accuracy.
+
+## Automatic Dublin menu prices
+
+After classification completes in the review form, the app calls
+`POST /api/photos/{photo_id}/prices`. The same flow runs when opening a classified
+Pi image with **Review & publish**. It sends the saved product names, descriptions
+and categories to OpenRouter; the image is neither uploaded nor classified again.
+The request uses the existing `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
+Optionally set `OPENROUTER_PRICING_MODEL` to override the model for price research;
+it must support tool calling and structured JSON output. No new API key or Python
+dependency is required. Restart the backend after pulling these changes.
+
+Research uses OpenRouter's [web-search server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search)
+with the Exa engine, structured output and bounded searches. OpenRouter bills
+web search in addition to model tokens. Each research request allows up to four
+search calls and twenty total results, a 60-second network timeout and a 1 MiB
+response limit. This API is currently marked beta in OpenRouter's documentation;
+model/provider support and account search settings must permit it.
+
+For each product, the model seeks current official Dublin café menus with
+comparable individual products. It is instructed to exclude bundles, per-weight
+prices, delivery markups, wholesale, supermarkets and promotional discounts.
+Returned observations must have a retrieved URL citation whose excerpt contains
+Dublin, the quoted product and its explicit euro price. Unsupported or invented
+URLs, quotes or prices do not qualify. Prices remain blank without sufficient
+evidence, even if the model supplies an uncited number.
+
+The backend deduplicates café names and website hosts, requires at least **two
+distinct café sources**, and calculates the arithmetic sample mean in integer
+cents, rounding half up. It does not trust a model-generated average. The result
+is labelled **Dublin sample average**, with the research time, source links,
+observed prices and short evidence quotes. This is a small AI-matched sample,
+not a city-wide market statistic or a guarantee that menus are up to date.
+Staff should check the product/portion and sources before confirming.
+
+The average auto-fills the editable **Price per item (€)** field. **No automatic
+surplus discount is applied**; staff can lower it before publishing. A late
+research response cannot overwrite a typed or deliberately cleared price. Changes
+to a product's name, category or description invalidate its original suggestion;
+quantity edits retain the per-unit price. Removing or adding rows cannot shift
+another item's suggestion into the wrong row. Manually added products require
+manual prices. Prices freeze when staff submit the publication.
+
+Successful results, including insufficient-evidence results, are cached per photo
+for 24 hours. Concurrent requests share one provider call; abandoned claims expire
+after five minutes. A new review after cache expiry researches again. Errors and
+timeouts preserve food detections and manual pricing, with **Retry price research**
+available. Retries after a lost provider response may incur another charge.
+No food and explicitly manual entry skip research entirely. Nothing is published
+until staff confirm the complete form.
 
 ## Photo selection and upload
 
@@ -363,6 +501,7 @@ missing listings return 404. Both mutation endpoints use Pydantic validation.
 | `/orders` | Private browser-owned order history |
 | `/orders/:id` | Payment status, collection code, retry and cancellation |
 | `/staff/capture` | Existing camera/library upload, AI suggestions, editable multi-item review, manual fallback and batch publishing |
+| `/staff/capture/pi` | Pi inbox, batch AI processing, per-photo review/publish and dismissal |
 
 Tailwind uses the [official Vite plugin setup](https://tailwindcss.com/docs/installation/using-vite)
 with `@tailwindcss/vite` and `@import "tailwindcss"`.
@@ -374,6 +513,8 @@ Routing uses [React Router's declarative setup](https://reactrouter.com/7.18.4/s
 lastcall/
 ├── .gitignore
 ├── README.md
+├── scripts/
+│   └── upload_pi.py
 ├── backend/
 │   ├── .env.example
 │   ├── requirements.txt
@@ -382,6 +523,8 @@ lastcall/
 │   │   ├── support.py
 │   │   ├── test_classification.py
 │   │   ├── test_payments.py
+│   │   ├── test_pi.py
+│   │   ├── test_pricing.py
 │   │   ├── test_listings.py
 │   │   └── test_photos.py
 │   └── app/
@@ -392,17 +535,22 @@ lastcall/
 │       ├── schemas.py
 │       ├── config.py
 │       ├── payment_schemas.py
+│       ├── pricing_schemas.py
 │       ├── routers/
 │       │   ├── __init__.py
 │       │   ├── classification.py
 │       │   ├── listings.py
 │       │   ├── orders.py
 │       │   ├── sessions.py
+│       │   ├── pi.py
+│       │   ├── pricing.py
 │       │   └── photos.py
 │       └── services/
 │           ├── __init__.py
 │           ├── classification.py
 │           ├── images.py
+│           ├── photo_storage.py
+│           ├── pricing.py
 │           ├── access.py
 │           ├── orders.py
 │           ├── stripe_payments.py
@@ -442,10 +590,12 @@ lastcall/
         │   ├── MarketplacePage.tsx
         │   ├── DashboardPage.tsx
         │   ├── CapturePage.tsx
+        │   ├── PiUploadsPage.tsx
         │   ├── OrderPage.tsx
         │   ├── OrdersPage.tsx
         │   └── CollectionsPage.tsx
         ├── services/
+        │   ├── piBatch.ts
         │   └── api.ts
         ├── types/
         │   └── api.ts
@@ -568,7 +718,7 @@ Run the dependency-light integration tests:
 ```sh
 cd lastcall/backend
 source .venv/bin/activate
-PYTHONPATH=tests python -m unittest test_listings test_classification test_payments -v
+PYTHONPATH=tests python -m unittest test_listings test_classification test_payments test_pi test_pricing -v
 ```
 
 Run the full suite after installing dev requirements:
@@ -602,20 +752,36 @@ During implementation:
 - A further checkout-route regression test passes with the real SDK and signed
   webhook payloads, mocking only outbound Stripe HTTP. It verifies the checkout
   URL, CORS headers, stock reservation, payment confirmation and duplicate-event
-  handling. All 52 tests in the command above now pass without skips.
+  handling. These 52 existing tests pass without skips.
   The older `test_photos.py` suite still needs unavailable `httpx` and was not run.
-- 19 frontend mocked-HTTP/React-render checks and the TypeScript/Vite production
+- 10 Pi tests pass with real multipart request parsing and temporary SQLite:
+  device/staff isolation, invalid images, sequential and concurrent retries,
+  atomic rollback/file cleanup, cached multi-item results, mixed batch failures,
+  manual fallback, publication to the marketplace, dismissal, stale claims and
+  the sender script's request contract.
+- 13 pricing tests cover search request configuration, grounded source evidence,
+  exact cent averages, multiple products, missing/duplicate sources, unsupported
+  quotes/URLs/currencies/locations, invalid JSON, timeouts, manual fallback,
+  concurrency, 24-hour expiry, stale claims, access checks and database errors.
+  All 75 tests in the command above pass with OpenRouter mocked.
+- 26 frontend mocked-HTTP/React-render checks and the TypeScript/Vite production
   build passed. These are not browser interaction tests.
+  Pi checks include sequential processing, continued processing after an error,
+  stopping between images, deduplication, manual review and staff entry links.
+  Pricing checks cover auto-fill, source display, missing evidence, protected
+  staff edits, removed/added rows, cent payloads and coalesced/retryable requests.
 - FastAPI completed application startup against a disposable SQLite database.
   The environment blocked binding both the Uvicorn and Vite development ports
   (`EPERM`), so simultaneous browser/server verification was not possible here.
 - No real Stripe payment, external webhook delivery, live OpenRouter
-  classification, or physical camera interaction is claimed as verified.
+  classification/price research, or physical camera interaction is claimed as verified.
 
 The next step is to configure Stripe test credentials and the staff code, run
 both servers plus the Stripe CLI listener, then perform the full test-card
 purchase and collection demo above. Keep explicit staff review before publishing.
-Raspberry Pi integration and historical snapshots remain future work.
+Configure the Pi token and run the sender with real camera images to exercise
+physical Pi upload and live OpenRouter classification. Historical snapshots
+and Pi camera telemetry remain future work.
 
 Navigation separation was checked with React server rendering on four consumer
 routes and four gated employee routes, including menu isolation, active order

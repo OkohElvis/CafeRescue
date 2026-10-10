@@ -1,6 +1,7 @@
 import { Link, Navigate, Outlet, Route, Routes } from 'react-router'
 import Layout from './components/Layout'
 import CapturePage from './pages/CapturePage'
+import PiUploadsPage from './pages/PiUploadsPage'
 import DashboardPage from './pages/DashboardPage'
 import MarketplacePage from './pages/MarketplacePage'
 import CollectionsPage from './pages/CollectionsPage'
@@ -31,6 +32,7 @@ export default function App() {
         <Route element={<StaffGate><Outlet /></StaffGate>}>
           <Route index element={<DashboardPage />} />
           <Route path="capture" element={<CapturePage />} />
+          <Route path="capture/pi" element={<PiUploadsPage />} />
           <Route path="collections" element={<CollectionsPage />} />
           <Route path="*" element={<section><h1 className="text-2xl font-bold">Staff page not found</h1><Link to="/staff" className="mt-3 inline-block underline">Return to the café dashboard</Link></section>} />
         </Route>

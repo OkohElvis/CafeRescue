@@ -11,6 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database import SessionLocal, engine, initialize_database
 from app.routers.listings import router as listings_router
 from app.routers.photos import router as photos_router
+from app.routers.pi import router as pi_router
+from app.routers.pricing import router as pricing_router
 from app.routers.classification import router as classification_router
 from app.schemas import HealthResponse
 from app.services.seed import seed_demo_listings
@@ -53,6 +55,8 @@ app.add_middleware(
 )
 app.include_router(listings_router, prefix="/api")
 app.include_router(photos_router, prefix="/api")
+app.include_router(pi_router, prefix="/api")
+app.include_router(pricing_router, prefix="/api")
 app.include_router(classification_router, prefix="/api")
 app.include_router(orders_router, prefix="/api")
 app.include_router(sessions_router, prefix="/api")
@@ -65,7 +69,7 @@ async def browser_protection(request, call_next):
         if (origin and origin not in allowed_origins()) or request.headers.get("sec-fetch-site") == "cross-site":
             return JSONResponse({"detail": "This origin is not allowed."}, status_code=403)
     response = await call_next(request)
-    if request.url.path.startswith(("/api/orders", "/api/staff", "/api/session", "/api/checkout")):
+    if request.url.path.startswith(("/api/orders", "/api/staff", "/api/session", "/api/checkout", "/api/pi")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
