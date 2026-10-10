@@ -107,7 +107,7 @@
 .how-badges .icon { width: 11px; height: 11px; }
 .marketplace-signoff { display: flex; justify-content: center; align-items: center; gap: 7px; margin: 28px 0 0; font-size: 10px; color: #85877f; }
 .marketplace-signoff .icon { width: 12px; height: 12px; color: #597b4c; }
-.bottom-navigation { position: fixed; z-index: 30; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; width: calc(100% - 28px); max-width: 440px; min-height: 65px; padding: 7px 10px; border: 1px solid #ffffffc9; border-radius: 29px; background: #fffffff5; box-shadow: 0 6px 32px #38283813, 0 1px 2px #ffffff; backdrop-filter: blur(15px); }
+.bottom-navigation { position: fixed; z-index: 30; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; width: calc(100% - 28px); max-width: 440px; min-height: 65px; padding: 7px 10px; border: 1px solid #ffffffc9; border-radius: 29px; background: #fffffff5; box-shadow: 0 6px 32px #38283813, 0 1px 2px #ffffff; backdrop-filter: blur(15px); }
 .bottom-nav-link { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-radius: 18px; color: #7b7e77; font-size: 9px; font-weight: 400; text-decoration: none; }
 .bottom-nav-link:hover { color: #164d33; }
 .nav-icon { display: grid; place-items: center; width: 25px; height: 25px; }
@@ -387,3 +387,25 @@
   .sustainability-card p { font-size: 12px; }
   .capture-panel, .review-form, .publish-success { padding: 28px; }
 }
+
+.classification-notice { margin: 16px 0; padding: 13px; border-radius: 11px; background: #eff5ea; color: #456638; font-size: 12px; line-height: 1.6; }
+.classification-notice .subtle-button { margin-top: 9px; }
+/* Click-and-collect reuses the café's existing cards, colours and buttons. */
+.orders-page { display: grid; gap: 1rem; max-width: 760px; margin: 0 auto; }
+.orders-page h1 { font-size: 1.6rem; font-weight: 650; }
+.orders-list { display: grid; gap: 1rem; }
+.order-card { background: #fff; border: 1px solid #eee9ee; border-radius: 20px; padding: 1.25rem; box-shadow: 0 2px 3px #16372908; }
+.order-card h1 { font-size: 1.5rem; }
+.order-details { display: grid; gap: .65rem; }
+.order-heading { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+.order-heading h2 { font-size: 1.15rem; font-weight: 600; }
+.order-number { color: #637065; font-size: .75rem; overflow-wrap: anywhere; }
+.order-form { display: grid; gap: .8rem; margin-top: 1rem; }
+.order-form label { display: grid; gap: .35rem; font-size: .9rem; font-weight: 550; }
+.order-form input { width: 100%; min-width: 0; background: #fff; color: #123728; padding: .75rem; border: 1px solid #cbd8ca; border-radius: 10px; }
+.order-form input:focus-visible { outline: 2px solid #456b42; outline-offset: 2px; }
+.order-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.collection-code { display: grid; gap: .2rem; padding: .9rem; border-radius: 12px; background: #e8f3e2; }
+.collection-code span { font-size: .8rem; }
+.collection-code strong { font-family: monospace; font-size: 1.5rem; letter-spacing: .12em; overflow-wrap: anywhere; }
+.staff-access-bar { display: flex; align-items: center; justify-content: space-between; font-size: .8rem; padding: 0 .5rem .75rem; }

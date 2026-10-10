@@ -98,10 +98,10 @@ export default function CapturePage() {
 
   return (
     <section className="capture-page">
-      <Link to="/dashboard" className="section-link capture-back">← Back to dashboard</Link>
+      <Link to="/staff" className="section-link capture-back">← Back to dashboard</Link>
       <span className="eyebrow"><Icon name="camera" /> A PHOTO. A LITTLE RESCUE.</span>
       <h1>Capture today’s leftovers</h1>
-      <p className="section-description">Take a photo or choose one from your library. Then add the food details, review the quantities, and publish your offers.</p>
+      <p className="section-description">Take a photo or choose one from your library. AI will suggest the visible food products. Review each item, confirm quantities and prices, then publish.</p>
       <div className="capture-progress" aria-label="Add food steps"><span className={!uploaded ? 'current-step' : ''}><b>1</b> Food photo</span><span className={uploaded ? 'current-step' : ''}><b>2</b> Review & publish</span></div>
 
       <div className="capture-panel">

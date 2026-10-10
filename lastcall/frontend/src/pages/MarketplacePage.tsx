@@ -28,6 +28,20 @@ export default function MarketplacePage() {
     return () => controller.abort()
   }, [attempt])
 
+  useEffect(() => {
+    let controller: AbortController | null = null
+    const refresh = () => {
+      if (document.hidden) return
+      controller?.abort(); const current = new AbortController(); controller = current
+      api.getListings(current.signal).then(data => {
+        if (!current.signal.aborted) setState({ status: 'success', data })
+      }, () => { /* Keep the last display; checkout always verifies current stock. */ })
+    }
+    const timer = window.setInterval(refresh, 10_000)
+    window.addEventListener('focus', refresh)
+    return () => { controller?.abort(); window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
+
   const listings = state.status === 'success' ? state.data.listings : []
   const available = listings.filter((listing) => listing.quantity_available > 0)
   const portions = available.reduce((total, listing) => total + listing.quantity_available, 0)
@@ -61,7 +75,7 @@ export default function MarketplacePage() {
         <div className="intro-copy">
           <span className="eyebrow"><Icon name="leaf" /> Snap. Save. Savour.</span>
           <h1 id="marketplace-title">Good food deserves a<br className="mobile-heading-break" /> second chance.</h1>
-          <p>Save delicious campus surplus at feel-good prices. Pick up at the café, pay at the counter, and make a little difference.</p>
+          <p>Save delicious campus surplus at feel-good prices. Buy online, collect at the café, and make a little difference.</p>
         </div>
         <div className="impact-card">
           <span className="impact-icon"><Icon name="leaf" /></span>
@@ -126,13 +140,13 @@ export default function MarketplacePage() {
         <div className="how-heading"><div><span className="section-kicker">HOW IT WORKS</span><h2 id="how-title">A little rescue. As easy as 1, 2, 3.</h2></div><span className="how-icon"><Icon name="utensils" /></span></div>
         <ol className="rescue-steps">
           <li><span className="step-number">1</span><div><h3>Spot your next favourite</h3><p>Browse the café’s available surplus and find something delicious for less.</p></div></li>
-          <li><span className="step-number">2</span><div><h3>Walk on over</h3><p>Head to the campus café and check what’s available at the counter.</p></div></li>
-          <li><span className="step-number">3</span><div><h3>Pick up. Pay. Enjoy.</h3><p>Show your offer to café staff and pay at the till. Good food gets another chance.</p></div></li>
+          <li><span className="step-number">2</span><div><h3>Buy & collect</h3><p>Choose your quantity and complete a test payment with Stripe Checkout.</p></div></li>
+          <li><span className="step-number">3</span><div><h3>Show your code. Enjoy.</h3><p>Find your collection code in My Orders and show it at the café counter.</p></div></li>
         </ol>
-        <div className="how-badges"><span><Icon name="leaf" /> Small actions, less food waste</span><span><Icon name="check" /> No pre-payment needed</span></div>
+        <div className="how-badges"><span><Icon name="leaf" /> Small actions, less food waste</span><span><Icon name="check" /> Test payments · Campus pickup</span></div>
       </section>
       <p className="marketplace-signoff">Made for campus. Better for the planet. <Icon name="leaf" /></p>
-      {selectedOffer && <OfferDialog listing={selectedOffer} onClose={() => setSelectedOffer(null)} />}
+      {selectedOffer && <OfferDialog key={selectedOffer.id} listing={listings.find(item => item.id === selectedOffer.id) || selectedOffer} onClose={() => setSelectedOffer(null)} />}
     </>
   )
 }

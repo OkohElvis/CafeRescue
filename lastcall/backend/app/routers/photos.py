@@ -1,78 +1,31 @@
 import logging
-import warnings
 from contextlib import suppress
-from io import BytesIO
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from PIL import Image, UnidentifiedImageError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.database import BACKEND_DIR, get_db
 from app.models import Photo
 from app.schemas import PhotoResponse, PhotoUploadResponse
+from app.services.images import MAX_UPLOAD_BYTES, validate_image
+from app.services.access import require_staff
 
 router = APIRouter(prefix="/photos", tags=["photos"])
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = BACKEND_DIR / "uploads"
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-MAX_IMAGE_PIXELS = 50_000_000
-IMAGE_FORMATS = {
-    "JPEG": ("image/jpeg", ".jpg"),
-    "PNG": ("image/png", ".png"),
-    "WEBP": ("image/webp", ".webp"),
-}
 
-
-@router.post("", response_model=PhotoUploadResponse, status_code=201)
+@router.post("", response_model=PhotoUploadResponse, status_code=201, dependencies=[Depends(require_staff)])
 def upload_photo(
     file: UploadFile,
     db: Annotated[Session, Depends(get_db)],
 ) -> PhotoUploadResponse:
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if not content:
-        raise HTTPException(status_code=400, detail="The photo is empty. Choose another file.")
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Choose a photo smaller than 10 MB.")
-
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(BytesIO(content)) as image:
-                if image.format not in IMAGE_FORMATS:
-                    raise HTTPException(
-                        status_code=415, detail="Choose a JPEG, PNG or WebP photo."
-                    )
-                content_type, extension = IMAGE_FORMATS[image.format]
-                if image.width * image.height > MAX_IMAGE_PIXELS:
-                    raise HTTPException(
-                        status_code=413, detail="Choose a photo with at most 50 megapixels."
-                    )
-                if getattr(image, "n_frames", 1) != 1:
-                    raise HTTPException(
-                        status_code=415, detail="Choose a still photo instead of an animation."
-                    )
-                image.verify()
-            # verify() checks the structure; loading also catches truncated image data.
-            with Image.open(BytesIO(content)) as image:
-                image.load()
-    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-        raise HTTPException(
-            status_code=413, detail="Choose a photo with at most 50 megapixels."
-        ) from exc
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
-        raise HTTPException(
-            status_code=400, detail="This file is not a readable photo. Choose another file."
-        ) from exc
-
-    if file.content_type not in (None, "", "application/octet-stream", content_type):
-        raise HTTPException(
-            status_code=415, detail="The file type does not match the photo. Export it again."
-        )
+    content_type, extension = validate_image(content, file.content_type)
 
     photo_id = str(uuid4())
     storage_name = f"{photo_id}{extension}"

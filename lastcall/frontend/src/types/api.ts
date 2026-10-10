@@ -5,8 +5,12 @@ export interface HealthResponse {
 
 export interface Listing {
   id: string
+  cafe_id: string
+  cafe_name: string
+  collection_location: string
   name: string
   description: string
+  category: string
   quantity_available: number
   price_cents: number
   currency: string
@@ -29,6 +33,7 @@ export interface Photo {
 export interface ListingInput {
   name: string
   description: string
+  category: string
   quantity_available: number
   price_cents: number
   currency: 'eur'
@@ -45,4 +50,49 @@ export interface SingleListingResponse {
 
 export interface PhotoUploadResponse {
   photo: Photo
+}
+
+export interface FoodDetection {
+  name: string
+  description: string
+  category: string
+  quantity_estimate: number | null
+}
+
+export interface ClassificationResult {
+  items: FoodDetection[]
+}
+
+export interface BrowserSession {
+  staff: boolean
+  cafe_name: string
+}
+
+export interface CheckoutResponse {
+  order_id: string
+  checkout_url: string | null
+}
+
+export interface Order {
+  id: string
+  listing_id: string
+  product_name: string
+  photo_id: string | null
+  cafe_name: string
+  collection_location: string
+  quantity: number
+  total_price_cents: number
+  currency: 'eur'
+  status: 'pending_payment' | 'ready_for_collection' | 'collected' | 'cancelled' | 'expired' | 'payment_failed'
+  collection_code: string | null
+  created_at: string
+  paid_at: string | null
+  collected_at: string | null
+  reservation_expires_at: string
+  checkout_url: string | null
+}
+
+export interface OrdersResponse {
+  orders: Order[]
+  total: number
 }

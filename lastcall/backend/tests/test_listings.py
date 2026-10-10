@@ -1,96 +1,19 @@
-"""API integration tests using ASGI directly; no sockets or HTTP client needed."""
-import json
+"""Staff API integration tests; temporary SQLite data, no sockets."""
 import unittest
-from contextlib import AsyncExitStack
-from io import BytesIO
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
-from PIL import Image
 from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
-from app import main
-from app.database import BACKEND_DIR, get_db, initialize_database
+from app.database import initialize_database
 from app.models import Listing
-from app.routers import photos
 from app.services.seed import seed_demo_listings
+from support import ASGITestCase
 
 
-class StaffListingsTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        stack = AsyncExitStack()
-        self.addAsyncCleanup(stack.aclose)
-        verification = BACKEND_DIR / ".verification"
-        verification.mkdir(exist_ok=True)
-        directory = stack.enter_context(TemporaryDirectory(dir=verification))
-        self.database_url = f"sqlite:///{directory}/test.db"
-        engine = create_engine(self.database_url, connect_args={"check_same_thread": False})
-        self.sessions = sessionmaker(bind=engine)
-        stack.enter_context(patch.object(main, "engine", engine))
-        stack.enter_context(patch.object(main, "SessionLocal", self.sessions))
-        stack.enter_context(patch.object(photos, "UPLOAD_DIR", Path(directory) / "uploads"))
-
-        def test_db():
-            with self.sessions() as db:
-                yield db
-
-        main.app.dependency_overrides[get_db] = test_db
-        stack.callback(main.app.dependency_overrides.pop, get_db, None)
-        await stack.enter_async_context(main.lifespan(main.app))
-
-    async def request(self, method, path, body=None, headers=None):
-        """Exercise routing, request parsing, validation, dependencies, and CORS."""
-        headers = dict(headers or {})
-        if isinstance(body, dict):
-            headers["content-type"] = "application/json"
-            body = json.dumps(body).encode()
-        content = body or b""
-        headers["content-length"] = str(len(content))
-        scope = {
-            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
-            "http_version": "1.1", "method": method, "scheme": "http", "path": path,
-            "raw_path": path.encode(), "query_string": b"", "root_path": "",
-            "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()],
-            "server": ("testserver", 80), "client": ("127.0.0.1", 1234),
-        }
-        sent = []
-        received = False
-
-        async def receive():
-            nonlocal received
-            if not received:
-                received = True
-                return {"type": "http.request", "body": content, "more_body": False}
-            return {"type": "http.disconnect"}
-
-        async def send(message):
-            sent.append(message)
-
-        await main.app(scope, receive, send)
-        start = next(message for message in sent if message["type"] == "http.response.start")
-        result_headers = dict(start["headers"])
-        result = b"".join(message.get("body", b"") for message in sent if message["type"] == "http.response.body")
-        if b"application/json" in result_headers.get(b"content-type", b""):
-            result = json.loads(result)
-        return start["status"], result, result_headers
-
-    async def upload(self):
-        image = BytesIO()
-        Image.new("RGB", (12, 8), "green").save(image, "PNG")
-        self.image_content = image.getvalue()
-        body = (b'--food-boundary\r\nContent-Disposition: form-data; name="file"; filename="food.png"\r\n'
-                b'Content-Type: image/png\r\n\r\n' + self.image_content + b'\r\n--food-boundary--\r\n')
-        status, data, _ = await self.request("POST", "/api/photos", body, {"content-type": "multipart/form-data; boundary=food-boundary"})
-        self.assertEqual(status, 201, data)
-        return data["photo"]["id"]
-
-    def item(self, **overrides):
-        return {"name": "Vegetable focaccia", "description": "Roasted vegetables", "quantity_available": 3, "price_cents": 290, "currency": "eur", **overrides}
-
+class StaffListingsTests(ASGITestCase):
     async def test_health_and_existing_seed_listings(self):
         status, data, _ = await self.request("GET", "/api/health")
         self.assertEqual(status, 200)
@@ -140,7 +63,7 @@ class StaffListingsTests(unittest.IsolatedAsyncioTestCase):
             ({"photo_id": str(uuid4()), "items": [self.item()]}, 404),
             ({"photo_id": "invalid", "items": [self.item()]}, 422),
             ({"photo_id": str(uuid4()), "items": []}, 422),
-            ({"photo_id": str(uuid4()), "items": [self.item()] * 31}, 422),
+            ({"photo_id": str(uuid4()), "items": [self.item()] * 101}, 422),
         ]:
             self.assertEqual((await self.request("POST", "/api/listings", body))[0], expected)
 
@@ -201,6 +124,7 @@ class StaffListingsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(item.quantity_available, 8)
                 self.assertEqual(item.price_cents, 250)
                 self.assertIsNone(item.photo_id)
+                self.assertEqual(item.category, "Other")
         finally:
             engine.dispose()
 

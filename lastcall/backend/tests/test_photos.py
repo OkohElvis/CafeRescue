@@ -1,4 +1,5 @@
 import unittest
+import os
 from contextlib import AsyncExitStack
 from io import BytesIO
 from pathlib import Path
@@ -28,6 +29,7 @@ class PhotoUploadTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         stack = AsyncExitStack()
         self.addAsyncCleanup(stack.aclose)
+        stack.enter_context(patch.dict(os.environ, {"CAFE_STAFF_ACCESS_CODE": "test-only-staff-code"}))
         verification_dir = BACKEND_DIR / ".verification"
         verification_dir.mkdir(exist_ok=True)
         temporary_dir = stack.enter_context(TemporaryDirectory(dir=verification_dir))
@@ -51,6 +53,9 @@ class PhotoUploadTests(unittest.IsolatedAsyncioTestCase):
         self.client = await stack.enter_async_context(
             AsyncClient(transport=ASGITransport(app=main.app), base_url="http://testserver")
         )
+        await self.client.post("/api/session")
+        response = await self.client.post("/api/staff/login", json={"access_code": "test-only-staff-code"})
+        self.assertEqual(response.status_code, 200, response.text)
 
     def assert_no_saved_photos(self) -> None:
         with self.sessions() as db:

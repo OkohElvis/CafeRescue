@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Listing } from '../types/api'
-import { demoPhoto, formatPrice, isDemoListing, listingCategory, listingName } from '../utils/listings'
+import { demoPhoto, formatPrice, isDemoListing, listingName } from '../utils/listings'
 import Icon from './Icon'
 import { api } from '../services/api'
 
@@ -15,7 +15,6 @@ export default function ListingCard({ listing, onView, priority = false }: Listi
   const photo = listing.photo_id ? api.getPhotoUrl(listing.photo_id) : demoPhoto(listing)
   const soldOut = listing.quantity_available === 0
   const lowStock = listing.quantity_available > 0 && listing.quantity_available <= 4
-  const category = listingCategory(listing)
 
   return (
     <article className={`offer-card ${soldOut ? 'is-sold-out' : ''}`}>
@@ -44,7 +43,7 @@ export default function ListingCard({ listing, onView, priority = false }: Listi
             </div>
             <div className="collection-strip">
               <span><Icon name="clock" /> Campus collection</span>
-              <span>Pay at the counter</span>
+              <span>Click & collect</span>
             </div>
           </>
         )}
@@ -54,7 +53,7 @@ export default function ListingCard({ listing, onView, priority = false }: Listi
         <span className="offer-price">{formatPrice(listing)}</span>
       </div>
       <p className="offer-description">
-        <span>{category === 'bakery' ? 'Campus bakery' : 'Campus café'} · </span>{listing.description}
+        <span>{listing.cafe_name} · </span>{listing.description}
       </p>
       <div className="offer-footer">
         <span className="waste-badge"><Icon name="leaf" /> {soldOut ? 'Every bite counts' : 'Good food, less waste'}</span>
@@ -63,9 +62,9 @@ export default function ListingCard({ listing, onView, priority = false }: Listi
           className="offer-action"
           onClick={() => onView(listing)}
           disabled={soldOut}
-          aria-label={soldOut ? `${listingName(listing)} is sold out` : `View ${listingName(listing)} offer`}
+          aria-label={soldOut ? `${listingName(listing)} is sold out` : `Buy & Collect ${listingName(listing)}`}
         >
-          {soldOut ? 'Unavailable' : 'View offer'}{!soldOut && <Icon name="arrow" />}
+          {soldOut ? 'Unavailable' : 'Buy & Collect'}{!soldOut && <Icon name="arrow" />}
         </button>
       </div>
     </article>

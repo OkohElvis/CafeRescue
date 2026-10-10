@@ -3,23 +3,36 @@ import { Link, Outlet, useLocation } from 'react-router'
 import Icon from './Icon'
 import type { IconName } from './Icon'
 
-const links: { to: string; label: string; icon: IconName }[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: 'grid' },
-  { to: '/', label: 'Offers', icon: 'bag' },
-  { to: '/capture', label: 'Scan', icon: 'camera' },
-  { to: '/#how-it-works', label: 'Guide', icon: 'info' },
-  { to: '/subscription', label: 'Pro', icon: 'sparkles' },
-]
+type Audience = 'consumer' | 'staff'
+const navigation: Record<Audience, { to: string; label: string; icon: IconName }[]> = {
+  consumer: [
+    { to: '/', label: 'Offers', icon: 'bag' },
+    { to: '/orders', label: 'My Orders', icon: 'user' },
+    { to: '/#how-it-works', label: 'Guide', icon: 'info' },
+  ],
+  staff: [
+    { to: '/staff', label: 'Dashboard', icon: 'grid' },
+    { to: '/staff/capture', label: 'Scan', icon: 'camera' },
+    { to: '/staff/collections', label: 'Collections', icon: 'bag' },
+  ],
+}
 
-export default function Layout() {
+export default function Layout({ audience }: { audience: Audience }) {
   const location = useLocation()
-  const marketplace = location.pathname === '/'
-  const pageName = links.find((link) => link.to === location.pathname)?.label || 'Offers'
+  const staff = audience === 'staff'
+  const links = navigation[audience]
+  const home = staff ? '/staff' : '/'
+  const marketplace = !staff && location.pathname === '/'
+  const path = location.pathname.replace(/\/+$/, '') || '/'
+  const activeLink = links.find(({ to }) => to.includes('#')
+    ? `${path}${location.hash}` === to
+    : !(marketplace && location.hash) && (path === to || (to === '/orders' && path.startsWith('/orders/'))))
+  const pageName = activeLink?.label || (staff ? 'Staff' : 'Offers')
 
   useEffect(() => {
-    if (location.hash === '#how-it-works') {
+    if (location.hash) {
       const frame = requestAnimationFrame(() => {
-        document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' })
+        document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' })
       })
       return () => cancelAnimationFrame(frame)
     }
@@ -30,7 +43,7 @@ export default function Layout() {
       <a href="#main-content" className="skip-link">Skip to content</a>
       <header className="site-header">
         <div className="header-inner">
-          <Link to="/" className="brand" aria-label="Café Rescue home">
+          <Link to={home} className="brand" aria-label={staff ? 'Café Rescue staff home' : 'Café Rescue home'}>
             <span className="brand-mark"><Icon name="leaf" /></span>
             <span>
               <span className="brand-title">Café Rescue <span className="page-breadcrumb">/ {pageName}</span></span>
@@ -38,26 +51,24 @@ export default function Layout() {
             </span>
           </Link>
           <div className="header-actions">
-            <span className="campus-badge"><span className="status-dot" /> Campus pickup</span>
-            <Link to="/dashboard" className="profile-link" aria-label="Open café dashboard"><Icon name="user" /></Link>
+            <span className="campus-badge"><span className="status-dot" /> {staff ? 'Staff workspace' : 'Campus pickup'}</span>
+            <Link to={staff ? '/staff' : '/orders'} className="profile-link" aria-label={staff ? 'Open café dashboard' : 'Open my orders'}><Icon name="user" /></Link>
           </div>
         </div>
       </header>
-      <main id="main-content" className={marketplace ? 'marketplace-main' : location.pathname === '/dashboard' ? 'staff-main' : 'workspace-main'}>
+      <main id="main-content" className={marketplace ? 'marketplace-main' : staff && path === '/staff' ? 'staff-main' : 'workspace-main'}>
         <Outlet />
       </main>
-      <nav className="bottom-navigation" aria-label="Main navigation">
+      <nav className="bottom-navigation" aria-label={staff ? 'Employee navigation' : 'Consumer navigation'}>
         {links.map(({ to, label, icon }) => {
-          const active = to.includes('#')
-            ? marketplace && location.hash === '#how-it-works'
-            : location.pathname === to && !(to === '/' && location.hash)
+          const active = activeLink?.to === to
           return (
             <Link
               key={to}
               to={to}
               aria-current={active ? (to.includes('#') ? 'location' : 'page') : undefined}
               aria-label={label === 'Scan' ? 'Scan or upload a food photo' : label}
-              className={`bottom-nav-link ${to === '/capture' ? 'scan-nav-link' : ''} ${active ? 'is-active' : ''}`}
+              className={`bottom-nav-link ${icon === 'camera' ? 'scan-nav-link' : ''} ${active ? 'is-active' : ''}`}
             >
               <span className="nav-icon"><Icon name={icon} /></span>
               <span>{label}</span>

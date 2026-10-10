@@ -3,8 +3,11 @@
 Single-café surplus food prototype for HackUCD 2026. This foundation provides a
 FastAPI/SQLite API and a React marketplace that requests demo listings from it.
 The staff dashboard shows current offers and stock. Staff can take or select a
-food photo, review several food types, and publish them to the marketplace.
-The subscription screen remains a placeholder.
+food photo, review AI suggestions for every visible food type, and publish them
+to the marketplace. Manual entry remains available if classification fails.
+Students can buy a selected quantity through Stripe test-mode Checkout, then
+show their collection code at the café. Consumer and employee views have separate
+navigation; the unused subscription placeholder has been removed.
 
 The marketplace uses the supplied Café Rescue design: a responsive photo-card
 layout, forest-green accents, category filters, offer details, and floating
@@ -71,8 +74,9 @@ npm test
 `backend/.env` configures `DATABASE_URL=sqlite:///./lastcall.db`. Relative database
 paths resolve from the backend directory, even when Uvicorn is launched from
 elsewhere. The database and tables are created during application startup.
-Startup also adds the optional `listings.photo_id` column to older databases,
-preserving existing rows. No database reset is needed for the staff dashboard.
+Startup also adds `listings.photo_id`, `listings.category`, and `listings.cafe_id`
+to older databases, preserving existing rows. It creates classification-cache,
+publication, order, browser-session, and rate-limit tables. No database reset is needed.
 
 An empty database is seeded with three clearly labelled demo listings:
 
@@ -90,7 +94,7 @@ and the API includes the timezone when serializing SQLite timestamps.
 `frontend/.env` configures `VITE_API_URL=http://localhost:8000/api`. The API client
 in `src/services/api.ts` is the only frontend source that knows the server base
 URL. Restart Vite after changing `.env`. Values prefixed with `VITE_` are public;
-future secret keys belong exclusively in the backend environment.
+all secret keys belong exclusively in the backend environment.
 
 Local environment files, virtual environments, dependencies, build output, and
 SQLite databases and uploaded photos are ignored by Git. `.env.example` files
@@ -100,8 +104,9 @@ are tracked.
 
 The marketplace stacks offers on phones and uses two or three columns on larger
 screens. Category buttons filter the returned listings by food name; the live
-drop badge refreshes the API response. **View offer** opens an accessible detail
-dialog. Sold-out offers have disabled actions and appear after available food.
+drop badge refreshes the API response. **Buy & Collect** opens an accessible
+detail dialog with quantity selection, pickup location, and a total before Checkout.
+The marketplace also refreshes every 10 seconds while visible and on window focus. Sold-out offers have disabled actions and appear after available food.
 Loading, empty, and error/retry states use the same design.
 
 The three seeded demo offers have locally stored, AI-generated illustrative
@@ -111,14 +116,24 @@ photos show a placeholder. Source
 prompts and filenames are in [the image notes](frontend/public/images/README.md).
 
 The header uses the reference's Café Rescue branding and UCD campus location.
-Navigation connects to the existing dashboard, offers, photo upload, and
-subscription routes; **Guide** scrolls to the how-it-works section. Offer details
-do not reserve stock. Discount percentages, pickup deadlines, camera telemetry,
+The consumer app starts at `/` and shows only **Offers**, **My Orders**, and
+**Guide**. Its header profile opens My Orders; it has no staff navigation links.
+The employee app starts at `/staff` and shows only **Dashboard**, **Scan**, and
+**Collections**. Its logo, profile, and publishing links stay in the employee
+app. All employee pages use the existing staff access-code check. Give staff the
+`/staff` URL directly or bookmark it; there is no role switch in the consumer menu.
+The subscription page and Pro navigation item have been removed. Old
+`/dashboard` and `/capture` bookmarks redirect to their new employee routes;
+`/subscription` redirects to the staff dashboard.
+Opening offer details does not reserve stock; starting Checkout does. Discount percentages, pickup deadlines, camera telemetry,
 and historical impact figures await the data needed to support them.
 
 ## Staff dashboard and publishing
 
-Open `/dashboard` for the supplied staff design. The summary shows live offers,
+Set `CAFE_STAFF_ACCESS_CODE` in `backend/.env` to a private code of at least 12
+characters. Open `/staff` and enter that code for the supplied staff design.
+Staff access lasts eight hours and includes `/staff/capture` and `/staff/collections`. Upload, classification,
+publishing, stock edits, and collection APIs require this staff session. The summary shows live offers,
 available portions, offers listed today (Dublin time), and sold-out offers.
 Counts include the clearly labelled demo listings. The dashboard refreshes every
 30 seconds while visible, with a manual refresh button and retry on errors.
@@ -128,31 +143,108 @@ Recently published entries come from actual listing creation timestamps.
 **Update stock** edits the quantity available on an offer. Set it to zero when
 no portions remain; students see the sold-out state. The backend rejects edits
 based on stale stock with HTTP 409, so refresh before retrying. Quantity changes
-track current availability; they do not record payments or claim transactions.
+track stock available to buy, excluding pending reservations and paid orders.
+Do not include reserved units when setting this number. Released reservations
+are added back automatically. The collection section refreshes every 10 seconds.
 
 Choose **Capture today’s leftovers**, then:
 
 1. Take a photo on a supported phone or choose one from the photo library.
 2. Check the preview and select **Upload & review**.
-3. Enter a food name, quantity, euro price, and optional description. Add another
-   row for each food type in the image (up to 30).
+3. Wait for AI suggestions, then check every food name, category, quantity and
+   description. Enter a separate euro price for each product. Remove incorrect
+   detections and add any missed food types (up to 100 rows). Unknown quantities
+   remain blank until staff enter the actual count.
 4. Select **Publish offers**. All items are saved together with the same photo
    and appear in the marketplace. Return to the dashboard to manage stock.
 
-Staff enter the food details manually. Automatic image recognition, Raspberry Pi
-telemetry, subscriptions, sales totals, and measured environmental impact are
-not implemented. The reference's unsupported statistics are replaced by current
-stock and publishing information.
+Staff can switch to manual entry while AI is working, or use it after an error.
+Nothing is published automatically. Raspberry Pi telemetry, sales totals,
+and measured environmental impact remain future work.
 
 For a phone on the same trusted Wi-Fi network, replace `<computer-ip>` below with
 the computer's LAN address:
 
 - Set `VITE_API_URL=http://<computer-ip>:8000/api` in `frontend/.env`.
+- Set `FRONTEND_URL=http://<computer-ip>:5173` so Stripe returns to the phone-accessible site.
 - Add `http://<computer-ip>:5173` to the comma-separated `CORS_ORIGINS` value in
   `backend/.env`, retaining the localhost entries.
 - Start the backend with `python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000`.
 - Start the frontend with `npm run dev -- --host 0.0.0.0` and open
   `http://<computer-ip>:5173` on the phone. Restart both after changing env files.
+
+## OpenRouter classification
+
+Set these in **backend/.env**, then restart Uvicorn:
+
+```dotenv
+OPENROUTER_API_KEY=your-openrouter-key
+OPENROUTER_MODEL=openai/gpt-4.1-mini
+```
+
+The configured model must support image input and JSON Schema structured output.
+The default [GPT-4.1 Mini](https://openrouter.ai/openai/gpt-4.1-mini) supports
+vision. Requests use OpenRouter's [base64 image input](https://openrouter.ai/docs/guides/overview/multimodal/image-understanding)
+and [structured-output format](https://openrouter.ai/docs/guides/features/structured-outputs),
+with strict schemas and `provider.require_parameters` enabled. No SDK or new
+runtime dependency is required; the backend uses Python's HTTPS client.
+
+Never put the key in frontend files or `VITE_` variables. No key is configured
+in the repository. Without a key, classification reports that it is unavailable
+and the existing manual publishing flow remains usable.
+
+After an existing upload, the review form calls
+`POST /api/photos/{photo_id}/classify` with no file body. The backend reads the
+stored image, revalidates the upload's type/size/pixel limits, and sends one
+base64 image to OpenRouter. Phone and future Pi uploads use the same photo ID
+pipeline. The model is instructed to inspect the full image, group identical
+products, preserve distinct products, avoid guessed ingredients and safety
+claims, and return `null` for quantities it cannot reliably count.
+
+The validated response is:
+
+```json
+{
+  "items": [{
+    "name": "Croissant",
+    "quantity_estimate": 5,
+    "description": "Visible pastries",
+    "category": "Pastries"
+  }]
+}
+```
+
+No food returns `{ "items": [] }`. All four fields are required on each detected
+product; unknown quantities are explicit `null`. Incomplete, malformed, extra-field,
+out-of-range, or truncated responses are rejected in full. Prices are always
+entered by staff. The backend never creates listings from this response.
+
+Successful results, including empty results, are cached in SQLite per photo and
+survive restarts. Reopening or repeating classification reuses that result;
+changing the configured model affects new photos. In-flight requests are shared
+in the frontend, and a database claim prevents concurrent backend requests for
+the same photo from making multiple calls. An abandoned claim expires after
+five minutes. A request still being processed returns HTTP 409 with a retry
+message. Staff can continue manually immediately.
+
+Requests use a 45-second network timeout and a 1 MiB response limit. There are no
+automatic model retries or fallback calls. Provider/network/validation failures
+return a clear HTTP 502/503/504 error with manual entry available; raw provider
+responses and credentials are not returned to the browser. Explicitly retrying
+after a lost provider response may incur another charge. Successful cached
+results never trigger a new model call.
+
+For an optional live check after configuration, use the normal upload/review UI
+with a real food photo. For API clients, authenticate as staff first and reuse
+the session cookie for the existing uploaded photo ID:
+
+```sh
+curl --fail-with-body -b /tmp/lastcall-staff.cookies -X POST http://localhost:8000/api/photos/PHOTO_UUID/classify
+```
+
+This makes a paid request only when no cached result exists. Check the predictions
+against the actual photo before publishing; automated mocks verify the workflow,
+not a model's visual accuracy.
 
 ## Photo selection and upload
 
@@ -165,7 +257,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Open `/capture`, take or choose a photo, check the preview, and click
+Open `/staff/capture`, take or choose a photo, check the preview, and click
 **Upload & review**. **Replace photo** and **Clear selection** work before uploading;
 after uploading they start a new selection and clear the unpublished form. The page shows upload
 status, errors with retry, and a **View uploaded photo** link after success.
@@ -202,10 +294,11 @@ restart. Errors use FastAPI's `detail` field: HTTP 400 for unreadable images,
 413 for size limits, 415 for unsupported/mismatched formats, 422 for missing
 files or malformed IDs, and 404 for missing photos. Storage failures return 500.
 
-To try an upload directly, replace the example path with a real image:
+To try an upload directly, first obtain a staff session cookie from `/api/session`
+and `/api/staff/login`, then replace the example path with a real image:
 
 ```sh
-curl --fail-with-body -F 'file=@/path/to/food.jpg' http://localhost:8000/api/photos
+curl --fail-with-body -b /tmp/lastcall-staff.cookies -F 'file=@/path/to/food.jpg' http://localhost:8000/api/photos
 ```
 
 ## API and pages
@@ -218,8 +311,8 @@ curl --fail-with-body -F 'file=@/path/to/food.jpg' http://localhost:8000/api/pho
 
 `GET /api/listings` returns `{ "listings": [...], "total": 3 }` for the seeded
 database and `{ "listings": [], "total": 0 }` when there are no rows. Each listing
-contains `id`, `name`, `description`, `quantity_available`, `price_cents`,
-`currency`, `photo_id` (nullable), and `created_at`. The response is validated by Pydantic; matching
+contains `id`, `name`, `description`, `category`, `quantity_available`, `price_cents`,
+`currency`, `photo_id` (nullable), `cafe_id`, `cafe_name`, `collection_location`, and `created_at`. The response is validated by Pydantic; matching
 TypeScript interfaces are in `frontend/src/types/api.ts`.
 
 `POST /api/listings` publishes a reviewed batch and returns HTTP 201 with
@@ -231,6 +324,7 @@ TypeScript interfaces are in `frontend/src/types/api.ts`.
   "items": [{
     "name": "Vegetable focaccia",
     "description": "Roasted vegetables",
+    "category": "Sandwiches",
     "quantity_available": 3,
     "price_cents": 290,
     "currency": "eur"
@@ -242,6 +336,19 @@ The photo must already exist. Quantities are whole numbers from 1 to 10,000;
 prices are integer cents from 0 to 1,000,000. Invalid input returns HTTP 422;
 missing photos return 404. A failed database commit rolls back the entire batch.
 
+This existing endpoint already supports bulk creation, so no separate `/bulk`
+endpoint is needed. Each reviewed product becomes its own listing with the
+original photo ID. Categories are persisted and feed marketplace filters.
+The app remains single-café. Staff mutation endpoints now require the café
+access-code session; student order ownership uses a private browser session.
+
+One photo represents one confirmed batch. Its photo ID is the idempotency key:
+repeating the same confirmation returns the original HTTP 201 response and IDs,
+including after a restart or concurrent submission. Replays never reset stock.
+A changed confirmation for an already-published photo returns 409 and directs
+staff to the dashboard. The publication record and all listings are committed
+together; failures leave neither partial listings nor a consumed confirmation.
+
 `PATCH /api/listings/{id}` accepts
 `{ "quantity_available": 0, "expected_quantity": 3 }` and returns
 `{ "listing": { ... } }`. The expected quantity is the stock observed before
@@ -251,9 +358,11 @@ missing listings return 404. Both mutation endpoints use Pydantic validation.
 | Route | Current behavior |
 | --- | --- |
 | `/` | API-backed photo cards, food filters, offer details, refresh, and loading/empty/error states |
-| `/dashboard` | Current stock summaries, latest photo, stock editing, and recent listings |
-| `/capture` | Camera/library selection, preview, upload, manual batch review and publishing |
-| `/subscription` | Café subscription placeholder |
+| `/staff` | Employee navigation, staff access, stock, photos, publishing, and collections |
+| `/staff/collections` | Paid café orders, collection-code verification, and completed collections |
+| `/orders` | Private browser-owned order history |
+| `/orders/:id` | Payment status, collection code, retry and cancellation |
+| `/staff/capture` | Existing camera/library upload, AI suggestions, editable multi-item review, manual fallback and batch publishing |
 
 Tailwind uses the [official Vite plugin setup](https://tailwindcss.com/docs/installation/using-vite)
 with `@tailwindcss/vite` and `@import "tailwindcss"`.
@@ -270,6 +379,9 @@ lastcall/
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   ├── tests/
+│   │   ├── support.py
+│   │   ├── test_classification.py
+│   │   ├── test_payments.py
 │   │   ├── test_listings.py
 │   │   └── test_photos.py
 │   └── app/
@@ -278,12 +390,22 @@ lastcall/
 │       ├── database.py
 │       ├── models.py
 │       ├── schemas.py
+│       ├── config.py
+│       ├── payment_schemas.py
 │       ├── routers/
 │       │   ├── __init__.py
+│       │   ├── classification.py
 │       │   ├── listings.py
+│       │   ├── orders.py
+│       │   ├── sessions.py
 │       │   └── photos.py
 │       └── services/
 │           ├── __init__.py
+│           ├── classification.py
+│           ├── images.py
+│           ├── access.py
+│           ├── orders.py
+│           ├── stripe_payments.py
 │           └── seed.py
 └── frontend/
     ├── .env.example
@@ -311,19 +433,24 @@ lastcall/
         │   ├── Layout.tsx
         │   ├── ListingCard.tsx
         │   ├── OfferDialog.tsx
-        │   ├── PlaceholderPage.tsx
+        │   ├── OrderCard.tsx
+        │   ├── StaffGate.tsx
+        │   ├── StaffOrders.tsx
         │   ├── PublishReview.tsx
         │   └── StockRow.tsx
         ├── pages/
         │   ├── MarketplacePage.tsx
         │   ├── DashboardPage.tsx
         │   ├── CapturePage.tsx
-        │   └── SubscriptionPage.tsx
+        │   ├── OrderPage.tsx
+        │   ├── OrdersPage.tsx
+        │   └── CollectionsPage.tsx
         ├── services/
         │   └── api.ts
         ├── types/
         │   └── api.ts
         └── utils/
+            ├── checkout.ts
             └── listings.ts
 ```
 
@@ -331,91 +458,167 @@ Generated local `.env` files and `backend/.venv/` are omitted above.
 `backend/lastcall.db` is created by the first successful API startup.
 `backend/uploads/` is created on the first successful upload and is Git-ignored.
 
+## Stripe click-and-collect setup
+
+Hosted Checkout uses the official Stripe Python SDK; no payment form or Stripe
+secret is sent to React. All purchases are **test-mode only**, in EUR, with card
+payments and collection at the café. No café subscription flow is exposed in this MVP.
+
+1. Install the updated backend dependencies: `python -m pip install -r requirements.txt`.
+2. Add these values to **backend/.env** (never `.env.example` or frontend files):
+
+   ```dotenv
+   STRIPE_SECRET_KEY=sk_test_your_test_key
+   STRIPE_PUBLISHABLE_KEY=pk_test_your_test_key
+   STRIPE_WEBHOOK_SECRET=whsec_from_stripe_listen
+   CAFE_STAFF_ACCESS_CODE=choose-a-private-code-at-least-12-characters
+   FRONTEND_URL=http://localhost:5173
+   CAFE_NAME=Campus Café
+   CAFE_COLLECTION_LOCATION=UCD Belfield · Campus Hub counter
+   COOKIE_SECURE=false
+   ```
+
+   The publishable key is documented for future use; hosted redirects do not
+   require it in the browser. The backend rejects missing or live secret keys.
+3. In another terminal, authenticate the [Stripe CLI](https://docs.stripe.com/stripe-cli)
+   to your test account and keep this listener running:
+
+   ```sh
+   stripe login
+   stripe listen --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed --forward-to http://localhost:8000/api/stripe/webhook
+   ```
+
+   Copy its `whsec_...` signing secret into `backend/.env` and restart Uvicorn.
+   The CLI's secret differs from a Dashboard webhook endpoint's secret.
+4. Start both app servers using the commands above. Use **localhost for both**
+   frontend and API; mixing localhost with 127.0.0.1 prevents the session cookie
+   from working as intended. For LAN demos, use the same LAN hostname/IP for both
+   and update `FRONTEND_URL`, `VITE_API_URL`, and `CORS_ORIGINS` together.
+5. Open the marketplace, choose **Buy & Collect**, select a quantity and check
+   the total. Pay using `4242 4242 4242 4242`, any future expiry date and any
+   three-digit CVC. These are Stripe's [documented test-payment details](https://docs.stripe.com/checkout/fulfillment).
+6. On return, wait for **Ready for collection** and a code. Open `/staff`
+   in a staff browser, enter the café code, find the paid order, enter the
+   student's collection code, and choose **Verify & mark collected**. The
+   student's order page updates within three seconds.
+
+A real hosted Checkout payment and external webhook delivery must still be
+exercised with the steps above.
+
+### Ownership and reservation behavior
+
+The prototype has no student accounts. A random, HttpOnly, SameSite=Lax cookie
+identifies one browser; only a SHA-256 hash of that token is stored in SQLite.
+Orders cannot be fetched or cancelled by another browser. Clearing cookies or
+switching devices loses access to that browser's orders. Student sessions last
+30 days. Staff use a separate, backend-configured shared café access code and
+an eight-hour elevation of that session. Set `COOKIE_SECURE=true` when using HTTPS.
+This is a single-café hackathon access model, not a multi-tenant account system.
+
+`POST /api/checkout/create-session` accepts only `listing_id`, integer `quantity`,
+and a UUID `request_id`. React retains that request ID across failed retries.
+The unique `(student_id, request_id)` constraint and SQLite `BEGIN IMMEDIATE`
+transaction prevent duplicate reservations and competing purchases of the last
+unit. Prices come from the listing database; totals must be at least €0.50.
+The available count is reduced on reservation. A verified payment transitions
+that reservation to a sale without subtracting it again.
+
+Stripe sessions expire after approximately 31 minutes (Stripe's minimum is
+30 minutes). A small in-process maintenance task checks overdue reservations
+every minute, including after restart; no worker or queue is required. It asks
+Stripe for the actual session state before releasing inventory. Cancelling from
+My Orders explicitly expires the Stripe session first. An unpaid expiration or
+verified payment-failure event releases stock once. A complete, paid session
+waiting for its webhook keeps its reservation and shows **Confirming payment…**.
+
+Creation requests use a stable Stripe idempotency key and stored request params.
+If Stripe may have created a session before a timeout or database failure, retry
+from My Orders. Recovery finds the original session before releasing anything.
+Confirmed creation failures become `payment_failed`; ambiguous failures retain
+stock until reconciliation can establish whether a payment session exists.
+During a Stripe outage, stock stays reserved and cleanup retries rather than
+risking overselling. A newly starting, unbound checkout may require 90 seconds
+before it can be cancelled safely.
+
+Only a signature-verified test-mode webhook can create the random 10-character
+collection code and mark payment confirmed. Session ID, internal reference,
+café, amount, currency, mode, status and payment status are checked. Repeated
+webhooks preserve the same order, code and inventory. Collection requires café
+staff access, the correct code and a paid, uncollected order. Code attempts are
+limited to five per order per five minutes, with a café-wide limit as well.
+
+| Endpoint | Access / purpose |
+| --- | --- |
+| `POST /api/session` | Create/reuse private browser session |
+| `POST /api/staff/login` | Elevate with `{ "access_code": "..." }` |
+| `POST /api/staff/logout` | Remove staff access; preserve own orders |
+| `POST /api/checkout/create-session` | Reserve stock, create/reuse hosted Checkout |
+| `GET /api/orders` | This browser's orders only |
+| `GET /api/orders/{id}` | Current order status; code only after payment |
+| `POST /api/orders/{id}/retry` | Recover/reuse a pending Checkout |
+| `POST /api/orders/{id}/cancel` | Expire unpaid Checkout and release stock |
+| `GET /api/staff/orders` | Café's paid and collected orders |
+| `POST /api/orders/{id}/collect` | Verify `{ "collection_code": "..." }` |
+| `POST /api/stripe/webhook` | Raw-body Stripe signature verification |
+
 ## Verification status
 
-For the staff dashboard and photo publishing change:
-
-- TypeScript checking and the Vite production build passed (`npm run build`).
-- Eight frontend checks passed (`npm test`), covering exact cent conversion,
-  publish/stock requests, stale-edit errors, uploaded photos on marketplace
-  cards, sold-out actions, and camera/review/dashboard rendering. These use
-  mocked HTTP and React server rendering, not browser interaction.
-- Ten existing API-client checks passed again, covering uploads and errors.
-- Ten backend integration tests passed for photo upload → batch publishing →
-  marketplace retrieval, image retrieval, restart persistence, atomic validation
-  and rollback, stock updates, stale edits, CORS, and the older database upgrade.
-  They invoke the FastAPI ASGI app directly with temporary data and no sockets.
-
-Run the staff API tests using just the installed backend runtime dependencies:
+Run the dependency-light integration tests:
 
 ```sh
 cd lastcall/backend
 source .venv/bin/activate
-python -m unittest discover -s tests -p test_listings.py -v
+PYTHONPATH=tests python -m unittest test_listings test_classification test_payments -v
 ```
 
-For the marketplace redesign, `npm run build` passed with TypeScript checking.
-Nine data/render checks also passed for demo cards and assets, cent-based price
-formatting, categories, real-listing photo fallback, sold-out actions, navigation
-state, and offer details. These used React server rendering, so they do not
-verify browser clicks or responsive appearance. Browser visual verification
-remains outstanding in this environment.
-
-The developer confirmed that the original foundation runs. For the photo-upload
-change, `npm run build` passed, including TypeScript checking and the production
-Vite build. Python syntax compilation also passed. Ten API-client checks passed
-with mocked HTTP responses, covering multipart uploads, error handling,
-cancellation, and the existing listings request.
-
-API tests in `backend/tests/test_photos.py` cover upload and retrieval for all
-supported formats, filename handling, malformed/empty/oversized images,
-unsupported formats, CORS, missing photos, and storage/database failures. Tests
-use a temporary SQLite database and upload directory, preserving local data.
+Run the full suite after installing dev requirements:
 
 ```sh
-cd lastcall/backend
-source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 ```
 
-The older, broader photo-validation suite requires `httpx`, which is still
-unavailable here; installing `requirements-dev.txt` was attempted but the
-package registry could not supply it. That older suite has not passed here.
-The new staff integration suite above runs without it. Browser appearance,
-click interactions, and physical phone-camera behavior remain unverified.
-
-With both servers running:
+Frontend checks:
 
 ```sh
-curl --fail-with-body -i http://localhost:8000/api/health
-curl --fail-with-body -i http://localhost:8000/api/listings
-curl --fail-with-body -i -H 'Origin: http://localhost:5173' \
-  http://localhost:8000/api/listings
+cd lastcall/frontend
+npm test
+npm run build
 ```
 
-On an untouched seeded database, expect HTTP 200, three demo listings, and
-`access-control-allow-origin: http://localhost:5173` on the CORS request. Open
-the marketplace while both terminals remain running and verify that all three
-cards render with prices €1.50, €2.50, and €1.00. Check the browser Network tab
-for the successful listings request. Restart the backend and confirm `total`
-remains 3. Visit each route directly and through the navigation.
-Stop the backend and reload the marketplace to exercise the error state;
-restart it and click **Try again** to verify recovery. Browser network throttling
-can make the loading state visible.
+During implementation:
 
-For a device smoke check, open `/dashboard`, select **Capture today’s leftovers**,
-take/select a photo, upload it, add two food types, and publish. Confirm that both
-offers and the uploaded photo appear on `/`, then use **Update stock** on the
-dashboard to set one offer to zero. Reopen the marketplace to confirm its
-sold-out state. Reload both pages to check persistence.
+- The existing 30 backend listing/classification tests passed using temporary
+  SQLite databases and mocked OpenRouter responses.
+- 19 payment/access tests passed with mocked Stripe responses. They cover
+  purchase through collection, pending-before-webhook, cancellation, expiry,
+  last-unit concurrency, duplicate checkout/webhooks/collection, price tampering,
+  wrong/rate-limited codes, ownership/café isolation, CSRF, database rollback,
+  timeout recovery, lost creation responses, and provider outages.
+- After Stripe 14.4.1 was installed, the two official-SDK tests passed for real
+  signature verification/tampering and SDK request encoding/idempotency. These
+  exposed and verified a fix for the checkout crash: `RequestsClient(timeout=15)`
+  replaces `UrllibClient`, which does not accept a timeout argument.
+- A further checkout-route regression test passes with the real SDK and signed
+  webhook payloads, mocking only outbound Stripe HTTP. It verifies the checkout
+  URL, CORS headers, stock reservation, payment confirmation and duplicate-event
+  handling. All 52 tests in the command above now pass without skips.
+  The older `test_photos.py` suite still needs unavailable `httpx` and was not run.
+- 19 frontend mocked-HTTP/React-render checks and the TypeScript/Vite production
+  build passed. These are not browser interaction tests.
+- FastAPI completed application startup against a disposable SQLite database.
+  The environment blocked binding both the Uvicorn and Vite development ports
+  (`EPERM`), so simultaneous browser/server verification was not possible here.
+- No real Stripe payment, external webhook delivery, live OpenRouter
+  classification, or physical camera interaction is claimed as verified.
 
-## Scope and next step
+The next step is to configure Stripe test credentials and the staff code, run
+both servers plus the Stripe CLI listener, then perform the full test-card
+purchase and collection demo above. Keep explicit staff review before publishing.
+Raspberry Pi integration and historical snapshots remain future work.
 
-This prototype has one café and no authentication. OpenRouter, Stripe, a
-dedicated live camera view, Raspberry Pi integration, and historical
-snapshots are future work. No external integration is implemented here.
-
-Next, connect image analysis to prefill the existing food review form. Keep staff
-review and explicit publishing in place. The supplied marketplace and dashboard
-designs are implemented; subscription UI and billing remain future work.
+Navigation separation was checked with React server rendering on four consumer
+routes and four gated employee routes, including menu isolation, active order
+and guide links, and staff-page link destinations. The 19 existing frontend
+checks and the TypeScript/Vite build also passed. Browser interaction remains
+unverified in this environment.

@@ -10,6 +10,10 @@ export const categories: { id: Category; label: string }[] = [
 ]
 
 export function listingCategory(listing: Listing): Exclude<Category, 'all'> {
+  const category = listing.category?.toLowerCase() || ''
+  if (/sandwich|savoury|prepared meal/.test(category)) return 'savoury'
+  if (/bakery|pastr/.test(category)) return 'bakery'
+  if (category && category !== 'other') return 'other'
   const name = listing.name.toLowerCase()
   if (/sandwich|focaccia|panini|wrap|salad|soup|quiche/.test(name)) return 'savoury'
   if (/croissant|muffin|brownie|pastry|bread|cookie|cake|scone|danish|bun/.test(name)) return 'bakery'

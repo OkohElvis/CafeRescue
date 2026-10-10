@@ -32,9 +32,14 @@ def initialize_database(database_engine: Engine) -> None:
     Base.metadata.create_all(bind=database_engine)
     # Add the optional photo link to existing prototype databases without
     # deleting their listings. New databases already contain this column.
-    if "photo_id" not in {column["name"] for column in inspect(database_engine).get_columns("listings")}:
-        with database_engine.begin() as connection:
+    columns = {column["name"] for column in inspect(database_engine).get_columns("listings")}
+    with database_engine.begin() as connection:
+        if "photo_id" not in columns:
             connection.execute(text("ALTER TABLE listings ADD COLUMN photo_id VARCHAR(36) REFERENCES photos(id)"))
+        if "category" not in columns:
+            connection.execute(text("ALTER TABLE listings ADD COLUMN category VARCHAR(80) NOT NULL DEFAULT 'Other'"))
+        if "cafe_id" not in columns:
+            connection.execute(text("ALTER TABLE listings ADD COLUMN cafe_id VARCHAR(80) NOT NULL DEFAULT 'campus-hub'"))
 
 
 def get_db() -> Generator[Session, None, None]:

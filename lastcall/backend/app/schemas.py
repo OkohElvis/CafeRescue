@@ -3,6 +3,7 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from app.config import cafe_name, collection_location
 
 
 class HealthResponse(BaseModel):
@@ -14,8 +15,12 @@ class ListingResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    cafe_id: str = "campus-hub"
+    cafe_name: str = Field(default_factory=cafe_name)
+    collection_location: str = Field(default_factory=collection_location)
     name: str
     description: str
+    category: str = "Other"
     quantity_available: int = Field(ge=0)
     price_cents: int = Field(ge=0)
     currency: str = "eur"
@@ -43,6 +48,7 @@ class ListingInput(BaseModel):
 
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
+    category: str = Field(default="Other", min_length=1, max_length=80)
     quantity_available: int = Field(strict=True, ge=1, le=10000)
     price_cents: int = Field(strict=True, ge=0, le=1000000)
     currency: Literal["eur"] = "eur"
@@ -52,7 +58,7 @@ class PublishListingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     photo_id: UUID
-    items: list[ListingInput] = Field(min_length=1, max_length=30)
+    items: list[ListingInput] = Field(min_length=1, max_length=100)
 
 
 class UpdateStockRequest(BaseModel):
@@ -78,3 +84,18 @@ class PhotoResponse(BaseModel):
 
 class PhotoUploadResponse(BaseModel):
     photo: PhotoResponse
+
+
+class FoodDetection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=200)
+    quantity_estimate: int | None = Field(ge=1, le=10000)
+    description: str = Field(min_length=1, max_length=2000)
+    category: str = Field(min_length=1, max_length=80)
+
+
+class ClassificationResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    items: list[FoodDetection] = Field(max_length=100)
