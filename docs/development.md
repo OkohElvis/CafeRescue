@@ -1,74 +1,6 @@
-# LastCall
+# LastCall development guide
 
-Single-café surplus food prototype for HackUCD 2026. This foundation provides a
-FastAPI/SQLite API and a React marketplace that requests demo listings from it.
-The staff dashboard shows current offers and stock. Staff can take or select a
-food photo, review AI suggestions for every visible food type, and publish them
-to the marketplace. Manual entry remains available if classification fails.
-Students can buy a selected quantity through Stripe test-mode Checkout, then
-show their collection code at the café. Consumer and employee views have separate
-navigation; the unused subscription placeholder has been removed.
-
-The LastCall interface uses spacious layouts, system typography, neutral surfaces,
-blue primary actions, and restrained green sustainability accents. Shared styles
-cover the marketplace, checkout, orders, dashboard, photo review, and Pi inbox.
-Prices, quantities, and availability come from the listings API.
-
-## Requirements
-
-- Python 3.11 or newer.
-- Node.js 24 LTS (recommended), or Node 22.12+; npm is included with Node.
-- Package registry access for the initial dependency installation.
-
-On this Mac, `/usr/bin/python3` is 3.9.6. Use `/opt/homebrew/bin/python3` (3.14.8)
-to create the virtual environment. On another machine, `python3` is fine when
-`python3 --version` reports at least 3.11.
-
-## Run locally
-
-Run each server in its own terminal. Commands below start from the CafeRescue
-repository root. `cp -n` preserves an existing `.env` file.
-
-Backend:
-
-```sh
-cd lastcall/backend
-/opt/homebrew/bin/python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-cp -n .env.example .env
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-API: http://localhost:8000/api/health
-
-Interactive API documentation: http://localhost:8000/docs
-
-Frontend, in another terminal from the repository root:
-
-```sh
-cd lastcall/frontend
-npm install
-cp -n .env.example .env
-npm run dev
-```
-
-Open http://localhost:5173. Vite uses a strict port so it fails clearly if 5173
-is occupied instead of selecting a port that CORS does not allow.
-
-For subsequent runs, activate the existing backend virtual environment and run
-Uvicorn; run `npm run dev` in the frontend. Reinstall dependencies only when they
-change. `package-lock.json` records the frontend dependency versions; use
-`npm ci` for repeatable frontend installs.
-
-Frontend checks after dependencies are installed:
-
-```sh
-cd lastcall/frontend
-npm run typecheck
-npm run build
-npm test
-```
+See the [project README](../README.md#run-locally) for setup and run commands.
 
 ## Configuration and data
 
@@ -117,7 +49,7 @@ The three seeded demo offers have locally stored, AI-generated illustrative
 photos. They are labelled **DEMO OFFER** and are not photos of actual café stock.
 Published photo listings display the uploaded photo; older listings without
 photos show a placeholder. Source
-prompts and filenames are in [the image notes](frontend/public/images/README.md).
+prompts and filenames are in [the image notes](../frontend/public/images/README.md).
 
 The header uses LastCall branding and the UCD campus location. Navigation appears
 in the header on desktop and in a fixed bottom bar on phones.
@@ -392,7 +324,7 @@ Install the backend dependencies after pulling this feature, then restart
 Uvicorn. Upload parsing uses `python-multipart`; image validation uses Pillow.
 
 ```sh
-cd lastcall/backend
+cd backend
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
@@ -509,107 +441,6 @@ Tailwind uses the [official Vite plugin setup](https://tailwindcss.com/docs/inst
 with `@tailwindcss/vite` and `@import "tailwindcss"`.
 Routing uses [React Router's declarative setup](https://reactrouter.com/7.18.4/start/declarative/installation).
 
-## Directory structure
-
-```text
-lastcall/
-├── .gitignore
-├── README.md
-├── scripts/
-│   └── upload_pi.py
-├── backend/
-│   ├── .env.example
-│   ├── requirements.txt
-│   ├── requirements-dev.txt
-│   ├── tests/
-│   │   ├── support.py
-│   │   ├── test_classification.py
-│   │   ├── test_payments.py
-│   │   ├── test_pi.py
-│   │   ├── test_pricing.py
-│   │   ├── test_listings.py
-│   │   └── test_photos.py
-│   └── app/
-│       ├── __init__.py
-│       ├── main.py
-│       ├── database.py
-│       ├── models.py
-│       ├── schemas.py
-│       ├── config.py
-│       ├── payment_schemas.py
-│       ├── pricing_schemas.py
-│       ├── routers/
-│       │   ├── __init__.py
-│       │   ├── classification.py
-│       │   ├── listings.py
-│       │   ├── orders.py
-│       │   ├── sessions.py
-│       │   ├── pi.py
-│       │   ├── pricing.py
-│       │   └── photos.py
-│       └── services/
-│           ├── __init__.py
-│           ├── classification.py
-│           ├── images.py
-│           ├── photo_storage.py
-│           ├── pricing.py
-│           ├── access.py
-│           ├── orders.py
-│           ├── stripe_payments.py
-│           └── seed.py
-└── frontend/
-    ├── .env.example
-    ├── .nvmrc
-    ├── index.html
-    ├── package.json
-    ├── package-lock.json
-    ├── tsconfig.json
-    ├── vite.config.ts
-    ├── tests/
-    │   └── staff-workflow.mjs
-    ├── public/
-    │   └── images/
-    │       ├── README.md
-    │       ├── demo-croissant.png
-    │       ├── demo-muffin.png
-    │       └── demo-sandwich.png
-    └── src/
-        ├── App.tsx
-        ├── main.tsx
-        ├── styles.css
-        ├── vite-env.d.ts
-        ├── components/
-        │   ├── Icon.tsx
-        │   ├── Layout.tsx
-        │   ├── ListingCard.tsx
-        │   ├── OfferDialog.tsx
-        │   ├── OrderCard.tsx
-        │   ├── StaffGate.tsx
-        │   ├── StaffOrders.tsx
-        │   ├── PublishReview.tsx
-        │   └── StockRow.tsx
-        ├── pages/
-        │   ├── MarketplacePage.tsx
-        │   ├── DashboardPage.tsx
-        │   ├── CapturePage.tsx
-        │   ├── PiUploadsPage.tsx
-        │   ├── OrderPage.tsx
-        │   ├── OrdersPage.tsx
-        │   └── CollectionsPage.tsx
-        ├── services/
-        │   ├── piBatch.ts
-        │   └── api.ts
-        ├── types/
-        │   └── api.ts
-        └── utils/
-            ├── checkout.ts
-            └── listings.ts
-```
-
-Generated local `.env` files and `backend/.venv/` are omitted above.
-`backend/lastcall.db` is created by the first successful API startup.
-`backend/uploads/` is created on the first successful upload and is Git-ignored.
-
 ## Stripe click-and-collect setup
 
 Hosted Checkout uses the official Stripe Python SDK; no payment form or Stripe
@@ -642,7 +473,7 @@ payments and collection at the café. No café subscription flow is exposed in t
 
    Copy its `whsec_...` signing secret into `backend/.env` and restart Uvicorn.
    The CLI's secret differs from a Dashboard webhook endpoint's secret.
-4. Start both app servers using the commands above. Use **localhost for both**
+4. Start both app servers using the [local setup commands](../README.md#run-locally). Use **localhost for both**
    frontend and API; mixing localhost with 127.0.0.1 prevents the session cookie
    from working as intended. For LAN demos, use the same LAN hostname/IP for both
    and update `FRONTEND_URL`, `VITE_API_URL`, and `CORS_ORIGINS` together.
@@ -715,10 +546,12 @@ limited to five per order per five minutes, with a café-wide limit as well.
 
 ## Verification status
 
+Run each block from the repository root unless it continues in the same terminal.
+
 Run the dependency-light integration tests:
 
 ```sh
-cd lastcall/backend
+cd backend
 source .venv/bin/activate
 PYTHONPATH=tests python -m unittest test_listings test_classification test_payments test_pi test_pricing -v
 ```
@@ -733,7 +566,7 @@ python -m unittest discover -s tests -v
 Frontend checks:
 
 ```sh
-cd lastcall/frontend
+cd frontend
 npm test
 npm run build
 ```
